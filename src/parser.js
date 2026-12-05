@@ -1,5 +1,5 @@
 export const DEFAULT_COLORS = {
-  say: '#FFFFFF', low: '#E6E6E6', lower: '#BEBEBE', emote: '#C2A2DA', bang: '#FF69B4', money: '#88D67F', phone: '#FFFF00', call: '#FFFFFF', other: '#FFFFFF',
+  say: '#FFFFFF', low: '#E6E6E6', lower: '#BEBEBE', emote: '#C2A2DA', bang: '#FF69B4', money: '#88D67F', phone: '#FFFF00', call: '#FFFFFF', whisper: '#EDA841', whispercar: '#FFFF00', radio: '#1E90FF', other: '#FFFFFF',
 }
 
 // Other end of a phone call: "[PHONE] Name says: ..." (yellow in game)
@@ -11,7 +11,9 @@ const MONEY = /^You (?:have (?:withdrawn|deposited|received|earned|been paid|pai
 
 const TS = /^\[\d{1,2}:\d{2}:\d{2}\]\s*/
 const BANG = /^\[!\]\s*/
-const SAYS = /^(.+?) (?:says|shouts|whispers|yells)(?:\s*\[(low|lower)\])?(?:\s*\(to [^)]*\))?\s*:/i
+const SAYS = /^(.+?) (says|shouts|whispers|yells)(?:\s*\[(low|lower)\])?(?:\s*\(to [^)]*\))?\s*:/i
+// Radio / faction / department lines: "**[S: 1 CH: 2] ..." or "[Faction] ..."
+const RADIO = /^(?:\*\*\[S:\s*.*CH:\s*.*\]|\[(?:Faction|Dep|Department|HQ|Dispatch|Radio|R|911|XM Radio)\])/i
 
 let counter = 1
 export const nid = () => counter++
@@ -24,8 +26,15 @@ export function detect(text) {
   if (ph) return { type: 'phone', name: ph[1].trim() }
   if (CALL.test(text)) return { type: 'call', name: null }
   if (MONEY.test(text)) return { type: 'money', name: null }
+  if (RADIO.test(text)) return { type: 'radio', name: null }
   const m = text.match(SAYS)
-  if (m) return { type: m[2] ? m[2].toLowerCase() : 'say', name: m[1].replace(/^\[[^\]]*\]\s*/, '').trim() }
+  if (m) {
+    const car = /^\(Car\)\s+/i.test(m[1])
+    const name = m[1].replace(/^\(Car\)\s+/i, '').replace(/^\[[^\]]*\]\s*/, '').trim()
+    let type = m[3] ? m[3].toLowerCase() : 'say'
+    if (!m[3] && /^whispers$/i.test(m[2])) type = car ? 'whispercar' : 'whisper' // orange; yellow when in a car
+    return { type, name }
+  }
   return { type: 'other', name: null }
 }
 

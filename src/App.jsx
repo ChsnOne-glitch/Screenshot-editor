@@ -12,8 +12,8 @@ const SAMPLE = `[15:04:20] Spiros Xaralampidis says: Had something to take care 
 [15:04:41] [INFO] Your player ID is 193.
 [15:04:44] Ariadne Xaralampidis says [lower]: *It is done.*`
 
-const COLOR_LABELS = { say: 'Says', low: 'Says [low]', lower: 'Says [lower]', emote: 'Emote / do', money: 'Payments', phone: 'Phone (other end)', call: 'Call messages', bang: '[!] tag', other: 'Other' }
-const TYPES = ['say', 'low', 'lower', 'emote', 'money', 'phone', 'call', 'other']
+const COLOR_LABELS = { say: 'Says', low: 'Says [low]', lower: 'Says [lower]', emote: 'Emote / do', money: 'Payments', phone: 'Phone (other end)', whisper: 'Whisper', whispercar: 'Whisper (car)', radio: 'Radio', call: 'Call messages', bang: '[!] tag', other: 'Other' }
+const TYPES = ['say', 'low', 'lower', 'emote', 'money', 'phone', 'call', 'whisper', 'whispercar', 'radio', 'other']
 const TABS = [['image', 'Image'], ['chat', 'Chatlog'], ['blocks', 'Blocks'], ['style', 'Style']]
 const KEY = 'rp-chatlog-editor-v1'
 const mctx = document.createElement('canvas').getContext('2d')
@@ -63,9 +63,9 @@ export default function App() {
   const [starStyle, setStarStyle] = useState(saved.starStyle || 'emote')
   const [autoFit, setAutoFit] = useState(saved.autoFit ?? true)
   const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
-  const [outline, setOutline] = useState(saved.outline ?? 2.5)
+  const [outline, setOutline] = useState(saved.ov === 3 ? (saved.outline ?? 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
   const [shadow, setShadow] = useState(saved.shadow ?? true)
-  const [shadowBlur, setShadowBlur] = useState(typeof saved.shadowBlur === 'number' ? saved.shadowBlur : 2)
+  const [shadowBlur, setShadowBlur] = useState(saved.ov === 3 && typeof saved.shadowBlur === 'number' ? saved.shadowBlur : 0)
   const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
   const [wrapW, setWrapW] = useState(saved.wrapW || 0)
   const [wrapColor, setWrapColor] = useState('#FFD700')
@@ -100,7 +100,7 @@ export default function App() {
     draw(g, st, layout)
   })
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ov: 3, colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
   }, [colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
   useEffect(() => {
     if (!status) return
@@ -313,7 +313,7 @@ export default function App() {
         bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
         setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks); setSel(null)
         setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
-        setColors(colors2); setFont(num(s.font) ? s.font : 12); setLineH(num(s.lineH) ? s.lineH : 15); setOutline(num(s.outline) ? s.outline : 2.5)
+        setColors(colors2); setFont(num(s.font) ? s.font : 12); setLineH(num(s.lineH) ? s.lineH : 15); setOutline(num(s.outline) ? s.outline : 1.5)
         setShadow(s.shadow ?? true); setWrapW(num(s.wrapW) ? s.wrapW : 0)
         if (d.image) setImage(d.image, () => setView(d.view || { x: 0, y: 0, scale: 1 }))
         setStatus('Project loaded')
@@ -450,8 +450,9 @@ export default function App() {
                     <button className="btn sm" onClick={() => wrapSel('{s}', '{/s}')} style={{ color: colors.say }}>Speech colour</button>
                     <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
                     <button className="btn sm" onClick={() => wrapSel(`{${wrapColor}}`, '{/}')}>Colour selection</button>
+                    <button className="btn sm" onClick={() => wrapSel('{b}', '{/b}')} title="Blur the selected words (hide names, numbers...)">Blur selection</button>
                   </div>
-                  <p className="hint">Select text in a line, then pick a colour.</p>
+                  <p className="hint">Select text in a line, then pick a colour - or blur it to hide a name or number.</p>
                   {named.map((l, i) => (
                     <div className={'line' + ((l.name && hidden.has(l.name)) || (icOnly && l.type === 'other') ? ' off' : '')} key={l.id}>
                       <div className="row">
@@ -514,7 +515,7 @@ export default function App() {
                 <div className="row"><span className="lbl">Outline</span><input type="range" min="0" max="5" step="0.05" value={outline} onChange={(e) => setOutline(+e.target.value)} /><span className="val">{outline}</span></div>
                 <div className="row"><span className="lbl">Shadow blur</span><input type="range" min="0" max="5" step="0.25" value={shadowBlur} disabled={!shadow} onChange={(e) => setShadowBlur(+e.target.value)} /><span className="val">{shadowBlur}</span></div>
                 <p className="hint">Thin letters and small holes (A, B, e, 8, @) stay clearer with a lower outline.</p>
-                <button className="btn sm" onClick={() => { setOutline(2.5); setShadowBlur(2) }}>Reset outline</button>
+                <button className="btn sm" onClick={() => { setOutline(1.5); setShadowBlur(0) }}>Reset outline</button>
                 <label className="switch"><input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} /><span>Soft drop shadow</span></label>
                 <div className="row"><span className="lbl">Wrap width</span><input type="number" value={wrapW || designW - 20} onChange={(e) => setWrapW(Math.max(20, +e.target.value || 0))} /><button className="btn sm" onClick={() => setWrapW(0)}>Auto</button></div>
               </section>

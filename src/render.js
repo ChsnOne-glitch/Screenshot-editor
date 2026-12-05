@@ -20,7 +20,7 @@ function guessSplit(line) {
     if (run === 1 && !(last.replace(/[^A-Za-z]/g, '').length >= 4 && /[!?]$/.test(last))) return -1
     return words[k].index
   }
-  if (['say', 'low', 'lower'].includes(line.type) && line.name) {
+  if (['say', 'low', 'lower', 'whisper', 'whispercar'].includes(line.type) && line.name) {
     const colon = s.indexOf(':')
     if (colon < 0) return -1
     const alts = [line.name, ...line.name.split(/\s+/).filter((p) => p.length > 2)]
@@ -45,14 +45,16 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
   if (line.bang) segs.push({ text: '[!] ', color: colors.bang, italic: false })
   const s = line.text
   const stack = [base]
-  let italic = false, flipped = false, buf = ''
+  let italic = false, flipped = false, buf = '', blur = 0
   const cur = () => (stack.length > 1 ? stack[stack.length - 1] : flipped ? flip : base)
-  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic }); buf = '' } }
+  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic, blur: blur > 0 }); buf = '' } }
   const flipAt = starStyle === 'emote' && guess ? guessSplit(line) : -1
   for (let i = 0; i < s.length;) {
     if (i === flipAt) { flush(); flipped = true }
     const rest = s.slice(i)
     let m
+    if (rest.startsWith('{b}')) { flush(); blur++; i += 3; continue }                 // {b}..{/b} = blurred (censored) text
+    if (rest.startsWith('{/b}')) { flush(); blur = Math.max(0, blur - 1); i += 4; continue }
     if (rest.startsWith('{s}')) { flush(); stack.push(colors.say); i += 3; continue }
     if (rest.startsWith('{/s}')) { flush(); if (stack.length > 1) stack.pop(); i += 4; continue }
     if (rest.startsWith('{p}')) { flush(); stack.push(colors.emote); i += 3; continue }
@@ -196,14 +198,25 @@ export function draw(ctx, st, layout) {
     lay.width = ctx.canvas.width; lay.height = ctx.canvas.height
     const l = lay.getContext('2d')
     l.setTransform(M)
-    l.textBaseline = 'alphabetic'; l.lineJoin = 'round'; l.miterLimit = 2; l.lineWidth = outline; l.strokeStyle = '#000'
-    eachWord((wd, x, y, font) => { l.font = fontStr(font, wd.italic); l.strokeText(wd.text, x, y) })
+    l.textBaseline = 'alphabetic'; l.lineJoin = 'round'; l.miterLimit = 2; l.strokeStyle = '#000'
+    eachWord((wd, x, y, font) => {
+      l.font = fontStr(font, wd.italic)
+      l.lineWidth = outline * font / 12 // outline grows with the text size, so big text doesn't get a thin outline
+      l.filter = wd.blur ? `blur(${0.2 * font * s * k}px)` : 'none'
+      l.strokeText(wd.text, x, y)
+    })
+    l.filter = 'none'
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s * k; ctx.shadowOffsetY = s * k; ctx.shadowBlur = (st.shadowBlur ?? 2) * s * k }
     ctx.drawImage(lay, 0, 0)
     ctx.restore()
   }
-  eachWord((wd, x, y, font) => { ctx.font = fontStr(font, wd.italic); ctx.fillStyle = wd.color; ctx.fillText(wd.text, x, y) })
+  eachWord((wd, x, y, font) => {
+    ctx.font = fontStr(font, wd.italic); ctx.fillStyle = wd.color
+    ctx.filter = wd.blur ? `blur(${0.2 * font * s * k}px)` : 'none'
+    ctx.fillText(wd.text, x, y)
+  })
+  ctx.filter = 'none'
   ctx.restore()
 }
