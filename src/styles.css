@@ -95,3 +95,54 @@ textarea.lt, textarea.bt { font: 11.5px/1.4 Consolas, ui-monospace, monospace; }
 .chip.on { background: #262d4a; border-color: #4a57b8; color: #fff; }
 .sizeslider { width: 130px; flex: none; } .stagebar .val { width: 40px; text-align: right; }
 .seg .pct { min-width: 48px; font-variant-numeric: tabular-nums; }
+
+/* ---- new: undo/redo, shortcuts, lines list, looks, narrow layout ---- */
+kbd { font: 11px Consolas, ui-monospace, monospace; background: #11141a; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: #c5cad3; }
+.topbar { position: relative; }
+.icon-btn { padding: 5px 10px; min-width: 32px; font-size: 14px; line-height: 1; }
+.btn.ghost.icon-btn { color: var(--muted); }
+.actions .btn { white-space: nowrap; }
+.keys { position: absolute; right: 12px; top: 54px; z-index: 30; width: 300px; background: var(--card); border: 1px solid #3a4250; border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.55); }
+.keys h3 { margin: 0 0 8px; font-size: 12px; }
+.krow { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: var(--muted); font-size: 12px; }
+.krow span { color: var(--text); white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; white-space: nowrap; }
+.pill:hover { border-color: #3a4250; background: #29303a; }
+.pill.on { background: #262d4a; border-color: #4a57b8; }
+.pill.danger:hover { border-color: var(--danger); color: var(--danger); }
+.dotc { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); }
+.subtabs { margin: 0; }
+.card.lines { padding: 2px 4px; }
+.lnwrap.off { opacity: .45; }
+.lnrow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 6px; }
+.lnrow:hover { background: #1d2230; }
+.lnrow.act { background: #1d2230; }
+.lnrow .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.lnrow .tg { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: #262d4a; color: #b8c0ff; flex: none; }
+.lnrow .d { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.lnedit { padding: 8px 8px 12px; border-bottom: 1px solid var(--line); }
+.lnedit textarea { margin-bottom: 8px; }
+.tool { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fld.inl { flex-direction: row; align-items: center; gap: 6px; }
+.fld.inl select { min-width: 74px; }
+.chip.mine { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; }
+button.linkbtn { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: 0; }
+.linehl { position: absolute; border: 1px dashed #ffd166; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+.steps { display: flex; gap: 10px; margin: 6px 0 4px; }
+.steps div { background: #14171c; border: 1px solid #323945; border-radius: 10px; padding: 8px 10px; width: 140px; font-size: 11.5px; text-align: left; color: var(--muted); }
+.steps b { display: block; margin-bottom: 2px; color: var(--text); font-weight: 600; }
+.btn:focus-visible, .pill:focus-visible, .lnrow:focus-visible, .chip:focus-visible, button.icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* narrow windows and phones: picture on top, controls below */
+@media (max-width: 860px) {
+  .topbar { height: auto; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+  .brand small { display: none; }
+  .actions { flex-wrap: wrap; gap: 6px; }
+  .main { flex-direction: column; }
+  .stage { flex: none; height: 56vh; min-height: 320px; }
+  .side { width: 100%; flex: 1; min-height: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .stagebar { flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
+  .sizeslider { width: 90px; }
+  .hint.center { display: none; }
+  .keys { right: 8px; left: 8px; width: auto; top: 90px; }
+}

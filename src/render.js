@@ -155,7 +155,7 @@ export function layoutBlocks(ctx, st) {
       if (l.block !== b.id) continue
       if (l.name && st.hidden.has(l.name)) continue
       if (st.icOnly && l.type === 'other') continue
-      rows.push(...wrapSegments(ctx, tokenize(l, st.colors, st.starStyle, st.guessMix), maxW, font))
+      rows.push(...wrapSegments(ctx, tokenize(l, st.colors, st.starStyle, st.guessMix), maxW, font).map((r) => ({ ...r, lid: l.id })))
     }
     const w = Math.max(0, ...rows.map((x) => x.w)), h = rows.length * lineH
     const ty = b.bottom ? st.outH / s - h - b.y : b.y
@@ -222,6 +222,20 @@ export function draw(ctx, st, layout) {
       l.strokeText(wd.text, x, y)
     })
     l.filter = 'none'
+    // Defringe: cut the letters (grown by `defringe` px) out of the outline layer, so no black sits under the smoothed
+    // edge pixels and the outline starts a hair away from the letter. This also opens up small holes (C, A, 8, @) and thin marks (-).
+    const df = st.defringe || 0
+    if (df > 0) {
+      l.globalCompositeOperation = 'destination-out'
+      l.fillStyle = '#000'; l.strokeStyle = '#000'
+      eachWord((wd, x, y, font) => {
+        if (wd.blur) return
+        l.font = fontStr(font, wd.italic)
+        l.lineWidth = df * font / 12
+        l.fillText(wd.text, x, y); l.strokeText(wd.text, x, y)
+      })
+      l.globalCompositeOperation = 'source-over'
+    }
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s * k; ctx.shadowOffsetY = s * k; ctx.shadowBlur = (st.shadowBlur ?? 2) * s * k }

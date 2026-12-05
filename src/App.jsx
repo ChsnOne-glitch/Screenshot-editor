@@ -34,6 +34,31 @@ function BlockText({ block, lines, onCommit }) {
 const loadSettings = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } }
 const DESIGN_W = 460 // the chat is laid out as in a 460px-wide screenshot, then scaled to the picture
 const clampN = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d) // keeps imported/stored numbers sane
+// One-click looks (pick 7) and the user's own saved looks (pick 6, kept in this browser only)
+const PRESET_LOOKS = [
+  { name: 'In-game', s: { font: 12, outline: 1.5, shadowBlur: 0, shadow: true, keepSpacing: true, autoFit: true } },
+  { name: 'Thin outline', s: { outline: 1, shadowBlur: 0, shadow: true } },
+  { name: 'Heavy outline', s: { outline: 2.5, shadowBlur: 2, shadow: true } },
+  { name: 'Large text', s: { font: 15, outline: 1.5, shadowBlur: 0, keepSpacing: true } },
+]
+const LOOKS_KEY = 'rp-chatlog-looks-v1'
+const HEX = /^#[0-9a-fA-F]{6}$/
+const cleanLook = (s) => {
+  const o = {}
+  if (!s || typeof s !== 'object') return o
+  if (typeof s.font === 'number') o.font = clampN(s.font, 6, 60, 12)
+  if (typeof s.outline === 'number') o.outline = clampN(s.outline, 0, 5, 1.5)
+  if (typeof s.shadowBlur === 'number') o.shadowBlur = clampN(s.shadowBlur, 0, 5, 0)
+  if (typeof s.defringe === 'number') o.defringe = clampN(s.defringe, 0, 2, 0)
+  if (typeof s.wrapW === 'number') o.wrapW = clampN(s.wrapW, 0, 6000, 0)
+  for (const k of ['shadow', 'keepSpacing', 'autoFit', 'guessMix']) if (typeof s[k] === 'boolean') o[k] = s[k]
+  if (s.starStyle === 'emote' || s.starStyle === 'italic') o.starStyle = s.starStyle
+  if (s.colors && typeof s.colors === 'object') { o.colors = {}; for (const k of Object.keys(DEFAULT_COLORS)) if (HEX.test(s.colors[k])) o.colors[k] = s.colors[k] }
+  return o
+}
+const loadLooks = () => {
+  try { const a = JSON.parse(localStorage.getItem(LOOKS_KEY)); return Array.isArray(a) ? a.filter((l) => l && typeof l.name === 'string').slice(0, 12).map((l) => ({ name: l.name.slice(0, 30), s: cleanLook(l.s) })) : [] } catch { return [] }
+}
 const newBlock = (id, y, bottom = false) => ({ id, x: 10, y, bottom, gradient: true, opacity: 0.5 })
 
 export default function App() {
@@ -66,6 +91,7 @@ export default function App() {
   const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
   const [outline, setOutline] = useState(saved.ov === 3 ? clampN(saved.outline, 0, 5, 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
   const [shadow, setShadow] = useState(saved.shadow ?? true)
+  const [defringe, setDefringe] = useState(clampN(saved.defringe, 0, 2, 0))
   const [shadowBlur, setShadowBlur] = useState(saved.ov === 3 ? clampN(saved.shadowBlur, 0, 5, 0) : 0)
   const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
   const [wrapW, setWrapW] = useState(clampN(saved.wrapW, 0, 6000, 0))
@@ -73,6 +99,12 @@ export default function App() {
   const [over, setOver] = useState(false)
   const [drag, setDrag] = useState(false)
   const [status, setStatus] = useState('')
+  const [chatView, setChatView] = useState('paste') // Chatlog tab: 'paste' or 'lines'
+  const [openLine, setOpenLine] = useState(null)
+  const [looks, setLooks] = useState(loadLooks)
+  const [lookName, setLookName] = useState('')
+  const [showKeys, setShowKeys] = useState(false)
+  const [, setHv] = useState(0) // bumps when undo history changes, so the buttons re-render
 
   const named = useMemo(() => withNames(lines), [lines])
   const names = useMemo(() => [...new Set(named.filter((l) => l.name).map((l) => l.name))], [named])
@@ -82,7 +114,7 @@ export default function App() {
   const chatSize = sizes[sizeKey] ?? 1
   const scale = (autoFit ? outW / DESIGN_W : 1) * chatSize
   const designW = autoFit ? DESIGN_W : outW
-  const st = { outW, outH, img, view, lines: named, blocks, hidden, icOnly, keepSpacing, starStyle, guessMix, colors, font, lineH, outline, shadow, shadowBlur, wrapW, scale, designW }
+  const st = { outW, outH, img, view, lines: named, blocks, hidden, icOnly, keepSpacing, starStyle, guessMix, colors, font, lineH, outline, shadow, shadowBlur, defringe, wrapW, scale, designW }
   const layout = layoutBlocks(mctx, st)
   const layoutRef = useRef(layout); layoutRef.current = layout
   const viewRef = useRef(view); viewRef.current = view
@@ -101,8 +133,8 @@ export default function App() {
     draw(g, st, layout)
   })
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ ov: 3, colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
-  }, [colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
+    try { localStorage.setItem(KEY, JSON.stringify({ ov: 3, colors, font, lineH, outline, shadow, shadowBlur, defringe, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
+  }, [colors, font, lineH, outline, shadow, shadowBlur, defringe, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
   useEffect(() => {
     if (!status) return
     const t = setTimeout(() => setStatus(''), 3000)
@@ -136,12 +168,6 @@ export default function App() {
     return [(e.clientX - r.left) * outW / r.width, (e.clientY - r.top) * outH / r.height]
   }
   const posRef = useRef(pos); posRef.current = pos
-
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') setSel(null) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   // measure the preview area (for Fit) and let Ctrl+scroll zoom the whole preview
   useEffect(() => {
@@ -179,6 +205,10 @@ export default function App() {
     e.currentTarget.setPointerCapture(e.pointerId)
     const [mx, my] = pos(e)
     const hit = [...layoutRef.current].reverse().find((l) => l.rows.length && mx >= l.sx && mx <= l.sx + l.sw && my >= l.sy && my <= l.sy + l.sh)
+    if (hit) {
+      const lid = hit.rows[Math.floor((my / hit.s - hit.ty) / hit.lineH)]?.lid // clicking text opens its line in the Lines list
+      if (lid != null) { setOpenLine(lid); if (tabRef.current === 'chat') setChatView('lines') }
+    }
     if (hit) { setSel(hit.b.id); dragRef.current = { kind: 'block', id: hit.b.id, mx, my, bx: hit.b.x, ty: hit.ty, s: hit.s } }
     else { setSel(null); dragRef.current = { kind: 'pan', mx, my, v: viewRef.current } } // clicking away deselects
     setDrag(true)
@@ -263,7 +293,7 @@ export default function App() {
   })
   const patchLine = (id, p) => setLines((ls) => ls.map((l) => l.id === id ? { ...l, ...p } : l))
   const editText = (l, text) => patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
-  const move = (i, d) => setLines((ls) => { const a = [...ls], j = i + d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
+  const move = (i, d) => setLines((ls) => { const a = [...ls]; let j = i + d; while (icOnly && a[j] && named[j] && named[j].type === 'other') j += d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
   const selRef = useRef(null)
   const wrapSel = (open, close) => {
     const s = selRef.current; if (!s || s.start === s.end) { setStatus('Select some text in a line first'); return }
@@ -289,7 +319,7 @@ export default function App() {
     catch { setStatus('Copy blocked by the browser - use Download instead') }
   }
   const saveProject = () => {
-    const data = { v: 1, image: imgSrc, view, outW, outH, lines, blocks, hidden: hiddenArr, settings: { colors, font, lineH, outline, shadow, shadowBlur, wrapW } }
+    const data = { v: 1, image: imgSrc, view, outW, outH, lines, blocks, hidden: hiddenArr, settings: { colors, font, lineH, outline, shadow, shadowBlur, defringe, wrapW } }
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); a.download = 'chatlog-project.json'; a.click()
   }
@@ -314,13 +344,101 @@ export default function App() {
         bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
         setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks.map((b) => ({ id: b.id, x: clampN(b.x, -2000, 8000, 10), y: clampN(b.y, -2000, 8000, 5), bottom: !!b.bottom, gradient: b.gradient !== false, opacity: clampN(b.opacity, 0, 1, 0.5), font: clampN(b.font, 0, 60, 0), lineH: clampN(b.lineH, 0, 80, 0), wrapW: clampN(b.wrapW, 0, 6000, 0) }))); setSel(null)
         setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
-        setColors(colors2); setFont(clampN(s.font, 6, 60, 12)); setLineH(clampN(s.lineH, 6, 80, 15)); setOutline(clampN(s.outline, 0, 5, 1.5)); setShadowBlur(clampN(s.shadowBlur, 0, 5, 0))
+        setColors(colors2); setFont(clampN(s.font, 6, 60, 12)); setLineH(clampN(s.lineH, 6, 80, 15)); setOutline(clampN(s.outline, 0, 5, 1.5)); setShadowBlur(clampN(s.shadowBlur, 0, 5, 0)); setDefringe(clampN(s.defringe, 0, 2, 0))
         setShadow(s.shadow ?? true); setWrapW(clampN(s.wrapW, 0, 6000, 0))
         if (d.image) setImage(d.image, () => setView(d.view || { x: 0, y: 0, scale: 1 }))
         setStatus('Project loaded')
       } catch { setStatus('Could not read that project file') }
     })
   }
+
+  // ---- undo / redo (lines, blocks, hidden characters) ----
+  const hist = useRef({ past: [], future: [], cur: null })
+  const docRef = useRef(null); docRef.current = { lines, blocks, hiddenArr }
+  const commitHist = () => {
+    const h = hist.current, s = JSON.stringify(docRef.current)
+    if (h.cur === null) { h.cur = s; return }
+    if (s !== h.cur) { h.past.push(h.cur); if (h.past.length > 100) h.past.shift(); h.cur = s; h.future = []; setHv((v) => v + 1) }
+  }
+  useEffect(() => { const t = setTimeout(commitHist, 350); return () => clearTimeout(t) }, [lines, blocks, hiddenArr])
+  const applyDoc = (s) => {
+    const d = JSON.parse(s)
+    hist.current.cur = s
+    setLines(d.lines); setBlocks(d.blocks); setHiddenArr(d.hiddenArr)
+    setRaw(d.lines.map((l) => (l.bang ? '[!] ' : '') + l.text).join('\n'))
+    setHv((v) => v + 1)
+  }
+  const undo = () => { commitHist(); const h = hist.current; if (!h.past.length) return; h.future.push(h.cur); applyDoc(h.past.pop()) }
+  const redo = () => { const h = hist.current; if (!h.future.length) return; h.past.push(h.cur); applyDoc(h.future.pop()) }
+  const canUndo = hist.current.past.length > 0, canRedo = hist.current.future.length > 0
+
+  // ---- looks ----
+  const applyLook = (s) => {
+    const c = cleanLook(s)
+    if (c.font !== undefined) setFont(c.font)
+    if (c.outline !== undefined) setOutline(c.outline)
+    if (c.shadowBlur !== undefined) setShadowBlur(c.shadowBlur)
+    if (c.defringe !== undefined) setDefringe(c.defringe)
+    if (c.shadow !== undefined) setShadow(c.shadow)
+    if (c.keepSpacing !== undefined) setKeepSpacing(c.keepSpacing)
+    if (c.autoFit !== undefined) setAutoFit(c.autoFit)
+    if (c.guessMix !== undefined) setGuessMix(c.guessMix)
+    if (c.starStyle !== undefined) setStarStyle(c.starStyle)
+    if (c.wrapW !== undefined) setWrapW(c.wrapW)
+    if (c.colors) setColors({ ...DEFAULT_COLORS, ...c.colors })
+    setStatus('Look applied')
+  }
+  const saveLook = () => {
+    const name = lookName.trim().slice(0, 30)
+    if (!name) { setStatus('Give the look a name first'); return }
+    const next = [...looks.filter((l) => l.name !== name), { name, s: cleanLook({ font, outline, shadowBlur, defringe, shadow, keepSpacing, autoFit, guessMix, starStyle, wrapW, colors }) }].slice(-12)
+    setLooks(next); setLookName('')
+    try { localStorage.setItem(LOOKS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+    setStatus('Look saved')
+  }
+  const removeLook = (name) => {
+    const next = looks.filter((l) => l.name !== name); setLooks(next)
+    try { localStorage.setItem(LOOKS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+  }
+
+  // ---- keyboard shortcuts and pasting a screenshot from the clipboard ----
+  const nudge = (dx, dy) => {
+    if (sel == null) return
+    const l = layoutRef.current.find((x) => x.b.id === sel); if (!l) return
+    setBlocks((bs) => bs.map((b) => b.id === sel ? { ...b, bottom: false, x: Math.round(b.x + dx), y: Math.round(l.ty + dy) } : b))
+  }
+  const act = useRef({}); act.current = { undo, redo, download, loadFile, nudge }
+  const tabRef = useRef(tab); tabRef.current = tab
+  useEffect(() => {
+    const typing = (t) => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file', 'button'].includes(t.type)))
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
+      if (e.key === 'Escape') { setSel(null); setShowKeys(false); return }
+      if (mod && k === 's') { e.preventDefault(); act.current.download(); return }
+      if (typing(e.target)) return // inside a text box the browser's own undo and arrow keys stay in charge
+      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) act.current.redo(); else act.current.undo(); return }
+      if (mod && k === 'y') { e.preventDefault(); act.current.redo(); return }
+      const step = e.shiftKey ? 10 : 1
+      const dir = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+      if (dir && !mod) { e.preventDefault(); act.current.nudge(dir[0], dir[1]) }
+    }
+    const onPaste = (e) => {
+      const it = [...(e.clipboardData?.items || [])].find((x) => x.kind === 'file' && x.type.startsWith('image/'))
+      if (it) { e.preventDefault(); act.current.loadFile(it.getAsFile()) }
+    }
+    window.addEventListener('keydown', onKey); window.addEventListener('paste', onPaste)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste) }
+  }, [])
+
+  // the line that is open in the Lines list, outlined on the picture
+  const hl = (() => {
+    if (openLine == null || tab !== 'chat' || chatView !== 'lines') return null
+    for (const L of layout) {
+      const idx = L.rows.map((r, i) => (r.lid === openLine ? i : -1)).filter((i) => i >= 0)
+      if (idx.length) return { left: L.sx, top: (L.ty + idx[0] * L.lineH) * L.s, w: Math.max(...idx.map((i) => L.rows[i].w)) * L.s, h: idx.length * L.lineH * L.s }
+    }
+    return null
+  })()
 
   const num = (set, min = 1) => (e) => set(Math.max(min, parseInt(e.target.value) || min))
   const selL = layout.find((l) => l.b.id === sel)
@@ -331,12 +449,28 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><span className="logo">RP</span><div><b>Chatlog Editor</b><small>Roleplay screenshots, done in seconds</small></div></div>
         <div className="actions">
-          <button className="btn ghost" onClick={saveProject}>Save project</button>
-          <label className="btn ghost">Open project<input type="file" accept=".json" hidden onChange={(e) => { loadProject(e.target.files[0]); e.target.value = '' }} /></label>
+          <button className="btn icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+          <button className="btn icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+          <span className="sep" />
+          <button className="btn ghost" onClick={saveProject} title="Save everything as a project file">Save</button>
+          <label className="btn ghost" title="Open a saved project file">Open<input type="file" accept=".json" hidden onChange={(e) => { loadProject(e.target.files[0]); e.target.value = '' }} /></label>
           <span className="sep" />
           <button className="btn" onClick={copy}>Copy image</button>
-          <button className="btn primary" onClick={download}>Download PNG</button>
+          <button className="btn primary" onClick={download} title="Download the PNG (Ctrl+S)">Download {outW}×{outH}</button>
+          <button className="btn ghost icon-btn" onClick={() => setShowKeys((v) => !v)} title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
         </div>
+        {showKeys && (
+          <div className="keys" role="dialog" aria-label="Keyboard shortcuts">
+            <h3>Shortcuts</h3>
+            <div className="krow"><span><kbd>Ctrl</kbd> <kbd>Z</kbd></span>Undo</div>
+            <div className="krow"><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></span>Redo</div>
+            <div className="krow"><span><kbd>Ctrl</kbd> <kbd>V</kbd></span>Paste a screenshot</div>
+            <div className="krow"><span><kbd>Ctrl</kbd> <kbd>S</kbd></span>Download the PNG</div>
+            <div className="krow"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd></span>Nudge the selected block</div>
+            <div className="krow"><span><kbd>Shift</kbd> + arrows</span>Nudge by 10</div>
+            <div className="krow"><span><kbd>Esc</kbd></span>Deselect</div>
+          </div>
+        )}
       </header>
 
       <div className="main">
@@ -376,11 +510,18 @@ export default function App() {
                   ))}
                 </div>
               )}
+              {hl && (
+                <div className="linehl" style={{ left: (hl.left - 2) * Z, top: (hl.top - 1) * Z, width: (hl.w + 4) * Z, height: (hl.h + 2) * Z }} />
+              )}
               {!img && (
                 <div className="empty">
                   <div className="emptyicon">+</div>
-                  <h2>Drop a screenshot here</h2>
-                  <p>PNG, JPG or WebP. Everything stays on your computer.</p>
+                  <h2>Start with your screenshot</h2>
+                  <p>Drop it here, or press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste it from the clipboard. Everything stays on your computer.</p>
+                  <div className="steps">
+                    <div><b>1. Screenshot</b>Drop or paste it</div>
+                    <div><b>2. Chatlog</b>Paste the text in the Chatlog tab</div>
+                  </div>
                   <label className="btn primary">Choose image<input type="file" accept="image/*" hidden onChange={(e) => loadFile(e.target.files[0])} /></label>
                 </div>
               )}
@@ -418,61 +559,91 @@ export default function App() {
             </>)}
 
             {tab === 'chat' && (<>
-              <section className="card">
-                <div className="cardhead"><h3>Chatlog</h3>
-                  <span className="grow" />
-                  <button className="link" onClick={() => pasteLog(SAMPLE)}>Try a sample</button>
-                  <button className="link" onClick={() => pasteLog('')}>Clear</button></div>
-                <textarea className="paste" value={raw} onChange={(e) => pasteLog(e.target.value)} spellCheck={false}
-                  placeholder="Paste your chatlog here. Timestamps are removed, lines are coloured, and out-of-character lines are filtered automatically." />
-                <div className="stat"><b>{lines.length - filtered}</b> in-character lines{filtered > 0 && <> · <b>{filtered}</b> other filtered</>}</div>
-                <label className="switch"><input type="checkbox" checked={icOnly} onChange={(e) => setIcOnly(e.target.checked)} />
-                  <span>Only use in-character lines</span></label>
-              </section>
+              <div className="row subtabs">
+                <button className={'pill' + (chatView === 'paste' ? ' on' : '')} onClick={() => setChatView('paste')}>Paste</button>
+                <button className={'pill' + (chatView === 'lines' ? ' on' : '')} onClick={() => setChatView('lines')}>Lines · {lines.length - filtered}</button>
+                <span className="grow" />
+                {icOnly && filtered > 0 && <span className="dim">{filtered} out-of-character hidden</span>}
+              </div>
 
-              {names.length > 0 && (
+              {chatView === 'paste' && (<>
                 <section className="card">
-                  <h3>Characters</h3>
-                  <div className="chips">
-                    {names.map((n) => (
-                      <button key={n} className={'chip toggle' + (hidden.has(n) ? '' : ' on')}
-                        onClick={() => setHiddenArr(hidden.has(n) ? hiddenArr.filter((x) => x !== n) : [...hiddenArr, n])}>{n}</button>
-                    ))}
-                  </div>
-                  <p className="hint">Click a name to hide or show their lines.</p>
+                  <div className="cardhead"><h3>Chatlog</h3>
+                    <span className="grow" />
+                    <button className="link" onClick={() => pasteLog(SAMPLE)}>Try a sample</button>
+                    <button className="link" onClick={() => pasteLog('')}>Clear</button></div>
+                  <textarea className="paste" value={raw} onChange={(e) => pasteLog(e.target.value)} spellCheck={false}
+                    placeholder="Paste your chatlog here. Timestamps are removed, lines are coloured, and out-of-character lines are filtered automatically." />
+                  <div className="stat"><b>{lines.length - filtered}</b> in-character lines{filtered > 0 && <> · <b>{filtered}</b> other filtered</>}</div>
+                  <label className="switch"><input type="checkbox" checked={icOnly} onChange={(e) => setIcOnly(e.target.checked)} />
+                    <span>Only use in-character lines</span></label>
+                  {lines.length > 0 && <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setChatView('lines')}>Edit the lines</button>}
                 </section>
-              )}
 
-              {lines.length > 0 && (
+                {names.length > 0 && (
+                  <section className="card">
+                    <h3>Characters</h3>
+                    <div className="chips">
+                      {names.map((n) => (
+                        <button key={n} className={'chip toggle' + (hidden.has(n) ? '' : ' on')}
+                          onClick={() => setHiddenArr(hidden.has(n) ? hiddenArr.filter((x) => x !== n) : [...hiddenArr, n])}>{n}</button>
+                      ))}
+                    </div>
+                    <p className="hint">Click a name to hide or show their lines.</p>
+                  </section>
+                )}
+              </>)}
+
+              {chatView === 'lines' && (lines.length === 0 ? (
                 <section className="card">
-                  <h3>Edit lines</h3>
-                  <div className="row tools">
-                    <button className="btn sm" onClick={() => wrapSel('{p}', '{/p}')} style={{ color: colors.emote }}>Emote colour</button>
-                    <button className="btn sm" onClick={() => wrapSel('{s}', '{/s}')} style={{ color: colors.say }}>Speech colour</button>
-                    <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
-                    <button className="btn sm" onClick={() => wrapSel(`{${wrapColor}}`, '{/}')}>Colour selection</button>
-                    <button className="btn sm" onClick={() => wrapSel('{b}', '{/b}')} title="Blur the selected words (hide names, numbers...)">Blur selection</button>
-                  </div>
-                  <p className="hint">Select text in a line, then pick a colour - or blur it to hide a name or number.</p>
-                  {named.map((l, i) => (
-                    <div className={'line' + ((l.name && hidden.has(l.name)) || (icOnly && l.type === 'other') ? ' off' : '')} key={l.id}>
-                      <div className="row">
-                        <select value={l.type} onChange={(e) => patchLine(l.id, { type: e.target.value, override: true })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>
-                        <label className="chk"><input type="checkbox" checked={l.bang} onChange={(e) => patchLine(l.id, { bang: e.target.checked })} />[!]</label>
-                        <select value={l.block} onChange={(e) => patchLine(l.id, { block: +e.target.value })}>{blocks.map((b, bi) => <option key={b.id} value={b.id}>Block {bi + 1}</option>)}</select>
-                        <span className="grow" />
-                        <button className="icon" title="Move up" onClick={() => move(i, -1)}>↑</button>
-                        <button className="icon" title="Move down" onClick={() => move(i, 1)}>↓</button>
-                        <button className="icon" title="Delete line" onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))}>✕</button>
+                  <h3>No lines yet</h3>
+                  <p className="hint">Paste a chatlog first, then edit its lines here.</p>
+                  <button className="btn sm" onClick={() => setChatView('paste')}>Go to Paste</button>
+                </section>
+              ) : (
+                <section className="card lines">
+                  {named.map((l, i) => (icOnly && l.type === 'other') ? null : (
+                    <div key={l.id} className={'lnwrap' + ((l.name && hidden.has(l.name)) ? ' off' : '')}>
+                      <div className={'lnrow' + (openLine === l.id ? ' act' : '')} role="button" tabIndex={0}
+                        onClick={() => { const o = openLine === l.id ? null : l.id; setOpenLine(o); if (o != null) setSel(l.block) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { const o = openLine === l.id ? null : l.id; setOpenLine(o); if (o != null) setSel(l.block) } }}>
+                        <span className="d" style={{ background: colors[l.type] || colors.other }} />
+                        <span className="tg">{l.type}</span>
+                        <span className="tx">{(l.bang ? '[!] ' : '') + l.text}</span>
+                        <span className="dim">{openLine === l.id ? '⌃' : '⌄'}</span>
                       </div>
-                      <textarea className="lt" rows={2} value={l.text} spellCheck={false}
-                        onChange={(e) => editText(l, e.target.value)}
-                        onSelect={(e) => { selRef.current = { id: l.id, start: e.target.selectionStart, end: e.target.selectionEnd } }} />
-                      <button className="link" onClick={() => splitBefore(i)}>Start a new block here</button>
+                      {openLine === l.id && (
+                        <div className="lnedit">
+                          <textarea className="lt" rows={2} value={l.text} spellCheck={false}
+                            onChange={(e) => editText(l, e.target.value)}
+                            onSelect={(e) => { selRef.current = { id: l.id, start: e.target.selectionStart, end: e.target.selectionEnd } }} />
+                          <div className="tool">
+                            <button className="pill" title="Make the selected words emote colour" onClick={() => wrapSel('{p}', '{/p}')}><i className="dotc" style={{ background: colors.emote }} />Emote</button>
+                            <button className="pill" title="Make the selected words speech colour" onClick={() => wrapSel('{s}', '{/s}')}><i className="dotc" style={{ background: colors.say }} />Speech</button>
+                            <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
+                            <button className="pill" title="Colour the selected words with the custom colour" onClick={() => wrapSel(`{${wrapColor}}`, '{/}')}>Colour</button>
+                            <button className="pill" title="Blur the selected words (hide names, numbers...)" onClick={() => wrapSel('{b}', '{/b}')}>Blur</button>
+                          </div>
+                          <p className="hint" style={{ margin: '6px 0 0' }}>Select words in the box above, then pick a colour or blur.</p>
+                          <div className="tool" style={{ marginTop: 8 }}>
+                            <label className="fld inl">Block<select value={l.block} onChange={(e) => patchLine(l.id, { block: +e.target.value })}>{blocks.map((b, bi) => <option key={b.id} value={b.id}>{bi + 1}</option>)}</select></label>
+                            <label className="fld inl">Type<select value={l.type} onChange={(e) => patchLine(l.id, { type: e.target.value, override: true })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+                            <label className="chk"><input type="checkbox" checked={l.bang} onChange={(e) => patchLine(l.id, { bang: e.target.checked })} />[!]</label>
+                          </div>
+                          <div className="tool" style={{ marginTop: 8 }}>
+                            <button className="pill" onClick={() => move(i, -1)} title="Move this line up">↑ Up</button>
+                            <button className="pill" onClick={() => move(i, 1)} title="Move this line down">↓ Down</button>
+                            <span className="grow" />
+                            <button className="pill" onClick={() => splitBefore(i)} title="Start a new text block at this line">Split here</button>
+                            <button className="pill danger" onClick={() => { setOpenLine(null); setLines((ls) => ls.filter((x) => x.id !== l.id)) }} title="Delete this line">Delete</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
+                  <p className="hint" style={{ padding: '6px 8px 4px' }}>Click a line to edit it. It's outlined on the picture while open, and clicking text on the picture opens its line.</p>
                 </section>
-              )}
+              ))}
             </>)}
 
             {tab === 'blocks' && (<>
@@ -502,6 +673,18 @@ export default function App() {
 
             {tab === 'style' && (<>
               <section className="card">
+                <h3>Looks</h3>
+                <div className="chips">{PRESET_LOOKS.map((p) => <button key={p.name} className="chip" onClick={() => applyLook(p.s)}>{p.name}</button>)}</div>
+                {looks.length > 0 && (<>
+                  <div className="dim" style={{ margin: '6px 0 2px' }}>My looks</div>
+                  <div className="chips">{looks.map((l) => (
+                    <span className="chip mine" key={l.name}><button className="linkbtn" onClick={() => applyLook(l.s)}>{l.name}</button><button className="icon" title="Delete this look" onClick={() => removeLook(l.name)}>✕</button></span>
+                  ))}</div>
+                </>)}
+                <div className="row"><input value={lookName} onChange={(e) => setLookName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveLook() }} placeholder="Name this look" maxLength={30} style={{ flex: 1 }} /><button className="btn sm" onClick={saveLook}>Save mine</button></div>
+                <p className="hint">Saves your text size, outline, shadow and colours in this browser, so every screenshot can match.</p>
+              </section>
+              <section className="card">
                 <h3>Text</h3>
                 <div className="row"><span className="lbl">Font size</span><input type="range" min="8" max="40" value={font} onChange={(e) => setFont(+e.target.value)} /><span className="val">{font}</span></div>
                 <div className="row"><span className="lbl">Line height</span><input type="range" min="8" max="30" disabled={keepSpacing} value={lineH} onChange={(e) => setLineH(+e.target.value)} /><span className="val">{lineH}</span></div>
@@ -515,8 +698,9 @@ export default function App() {
                 <label className="switch"><input type="checkbox" checked={keepSpacing} onChange={(e) => setKeepSpacing(e.target.checked)} /><span>Keep native GTA:W spacing (line height 1.25 × font)</span></label>
                 <div className="row"><span className="lbl">Outline</span><input type="range" min="0" max="5" step="0.05" value={outline} onChange={(e) => setOutline(+e.target.value)} /><span className="val">{outline}</span></div>
                 <div className="row"><span className="lbl">Shadow blur</span><input type="range" min="0" max="5" step="0.25" value={shadowBlur} disabled={!shadow} onChange={(e) => setShadowBlur(+e.target.value)} /><span className="val">{shadowBlur}</span></div>
-                <p className="hint">Thin letters and small holes (A, B, e, 8, @) stay clearer with a lower outline.</p>
-                <button className="btn sm" onClick={() => { setOutline(1.5); setShadowBlur(0) }}>Reset outline</button>
+                <div className="row"><span className="lbl" title="Keeps the black outline a hair away from the letter edge. Opens up small holes (C, A, 8) and thin marks (-).">Edge gap</span><input type="range" min="0" max="2" step="0.05" value={defringe} onChange={(e) => setDefringe(+e.target.value)} /><span className="val">{defringe}</span></div>
+                <p className="hint">Thin letters and small holes (A, B, e, 8, @) stay clearer with a lower outline or a bit of edge gap.</p>
+                <button className="btn sm" onClick={() => { setOutline(1.5); setShadowBlur(0); setDefringe(0) }}>Reset outline</button>
                 <label className="switch"><input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} /><span>Soft drop shadow</span></label>
                 <div className="row"><span className="lbl">Wrap width</span><input type="number" value={wrapW || designW - 20} onChange={(e) => setWrapW(Math.max(20, +e.target.value || 0))} /><button className="btn sm" onClick={() => setWrapW(0)}>Auto</button></div>
               </section>
