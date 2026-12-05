@@ -666,7 +666,7 @@ export default function App() {
                     <label className="fld">Y<input type="number" value={Math.round(layout.find((l) => l.b.id === b.id)?.ty ?? b.y)} onChange={(e) => patchBlock(b.id, { y: +e.target.value || 0, bottom: false })} /></label>
                     <label className="fld">Font size<input type="number" value={b.font || font} onChange={(e) => { const f = Math.max(6, +e.target.value || 6), ol = b.lineH || lineH, of = b.font || font; patchBlock(b.id, { font: f, lineH: Math.max(6, Math.round(ol * f / of)) }) }} /></label>
                     <label className="fld">Line height<input type="number" disabled={keepSpacing} value={keepSpacing ? Math.round((b.font || font) * 1.25 * 10) / 10 : (b.lineH || lineH)} onChange={(e) => patchBlock(b.id, { lineH: Math.max(6, +e.target.value || 6) })} /></label>
-                    <label className="fld">Wrap width<input type="number" value={b.wrapW || wrapW || designW - 2 * b.x} onChange={(e) => patchBlock(b.id, { wrapW: Math.max(20, +e.target.value || 20) })} /></label>
+                    <label className="fld">Wrap width<input type="number" value={b.wrapW || wrapW || designW - 20} onChange={(e) => patchBlock(b.id, { wrapW: Math.max(20, +e.target.value || 20) })} /></label>
                     <div className="fld"><span>&nbsp;</span><button className="btn" onClick={() => patchBlock(b.id, { font: 0, lineH: 0, wrapW: 0 })}>Reset size</button></div>
                   </div>
                   <label className="switch"><input type="checkbox" checked={b.gradient} onChange={(e) => patchBlock(b.id, { gradient: e.target.checked })} /><span>Dark gradient behind text</span></label>

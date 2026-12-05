@@ -149,7 +149,7 @@ export function layoutBlocks(ctx, st) {
   return st.blocks.map((b) => {
     const font = b.font || st.font
     const lineH = st.keepSpacing ? font * 1.25 : (b.lineH || st.lineH)
-    const maxW = b.wrapW || st.wrapW || st.designW - 2 * b.x
+    const maxW = b.wrapW || st.wrapW || st.designW - 20 // fixed, so moving a block never re-wraps its text
     const rows = []
     for (const l of st.lines) {
       if (l.block !== b.id) continue
