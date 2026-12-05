@@ -42,12 +42,12 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
   const isEmote = line.type === 'emote'
   const flip = isEmote ? colors.say : colors.emote
   const segs = []
-  if (line.bang) segs.push({ text: '[!] ', color: colors.bang, italic: false })
+  if (line.bang) segs.push({ text: '[!] ', color: colors.bang, italic: false, ri: -1 })
   const s = line.text
   const stack = [base]
-  let italic = false, flipped = false, buf = '', blur = 0
+  let italic = false, flipped = false, buf = '', blur = 0, bufStart = 0 // bufStart = where this piece starts in the raw line text
   const cur = () => (stack.length > 1 ? stack[stack.length - 1] : flipped ? flip : base)
-  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic, blur: blur > 0 }); buf = '' } }
+  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic, blur: blur > 0, ri: bufStart }); buf = '' } }
   const flipAt = starStyle === 'emote' && guess ? guessSplit(line) : -1
   for (let i = 0; i < s.length;) {
     if (i === flipAt) { flush(); flipped = true }
@@ -62,7 +62,7 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
     if ((m = rest.match(/^\{(#[0-9a-fA-F]{6})\}/))) { flush(); stack.push(m[1]); i += m[0].length; continue }
     if (rest.startsWith('{/}')) { flush(); if (stack.length > 1) stack.pop(); i += 3; continue }
     if (s[i] === '*') {
-      if (i === 0 && s[1] === ' ') { buf += '*'; i++; continue } // emote marker stays literal
+      if (i === 0 && s[1] === ' ') { if (!buf) bufStart = i; buf += '*'; i++; continue } // emote marker stays literal
       const left = i > 0 && s[i - 1] !== ' '                                   // star touches the word before it
       const right = i + 1 < s.length && s[i + 1] !== ' ' && s[i + 1] !== '*'   // star touches the word after it
       const later = s.indexOf('*', i + 1) > 0
@@ -81,6 +81,7 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
         }
       }
     }
+    if (!buf) bufStart = i
     buf += s[i]; i++
   }
   flush()
@@ -91,7 +92,8 @@ export function wrapSegments(ctx, segs, maxW, size) {
   const words = []
   for (const sg of segs) {
     ctx.font = fontStr(size, sg.italic)
-    for (const p of sg.text.split(/(\s+)/)) if (p !== '') words.push({ ...sg, text: p, w: ctx.measureText(p).width })
+    let off = 0 // each word remembers where it starts in the raw line text (ri), so the picture can be clicked to colour exact words
+    for (const p of sg.text.split(/(\s+)/)) { if (p !== '') words.push({ ...sg, text: p, w: ctx.measureText(p).width, ri: sg.ri >= 0 ? sg.ri + off : -1 }); off += p.length }
   }
   const rows = []
   let cur = [], w = 0

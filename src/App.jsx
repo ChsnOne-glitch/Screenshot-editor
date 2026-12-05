@@ -201,9 +201,37 @@ export default function App() {
 
   // pointer: drag a text block if hit, otherwise pan the image
   const dragRef = useRef(null)
+  // "Colour words" mode: find the word under the pointer (nearest word when dragging past the ends)
+  const wordAt = (mx, my, lid) => {
+    for (const L of [...layoutRef.current].reverse()) {
+      if (!L.rows.length) continue
+      const ny = my / L.s - L.ty
+      const ri = Math.floor(ny / L.lineH)
+      const inside = ny >= 0 && ri < L.rows.length
+      const rowIdx = lid != null ? L.rows.findIndex((r) => r.lid === lid) >= 0 ? Math.min(Math.max(ri, 0), L.rows.length - 1) : -1 : inside ? ri : -1
+      if (rowIdx < 0) continue
+      const row = L.rows[rowIdx]
+      if (lid != null && row.lid !== lid) continue // a selection stays inside one line
+      const nx = mx / L.s - L.b.x
+      if (lid == null && (nx < -3 || nx > row.w + 3)) continue
+      let x = 0, pick = null
+      const real = row.words.filter((w) => w.ri >= 0 && !/^\s+$/.test(w.text))
+      if (!real.length) continue
+      for (const w of row.words) { if (w.ri >= 0 && !/^\s+$/.test(w.text) && nx >= x) pick = w; x += w.w }
+      if (!pick) pick = real[0]
+      return { lid: row.lid, a: pick.ri, b: pick.ri + pick.text.length }
+    }
+    return null
+  }
   const onDown = (e) => {
     e.currentTarget.setPointerCapture(e.pointerId)
     const [mx, my] = pos(e)
+    if (wordMode) {
+      const w = wordAt(mx, my, null)
+      setWsel(w)
+      dragRef.current = w ? { kind: 'words', lid: w.lid, a0: w.a, b0: w.b } : null
+      return
+    }
     const hit = [...layoutRef.current].reverse().find((l) => l.rows.length && mx >= l.sx && mx <= l.sx + l.sw && my >= l.sy && my <= l.sy + l.sh)
     if (hit) {
       const lid = hit.rows[Math.floor((my / hit.s - hit.ty) / hit.lineH)]?.lid // clicking text opens its line in the Lines list
@@ -216,6 +244,11 @@ export default function App() {
   const onMove = (e) => {
     const d = dragRef.current; if (!d) return
     const [mx, my] = pos(e)
+    if (d.kind === 'words') {
+      const w = wordAt(mx, my, d.lid)
+      if (w) setWsel({ lid: d.lid, a: Math.min(d.a0, w.a), b: Math.max(d.b0, w.b) })
+      return
+    }
     if (d.kind === 'resize') {
       const dx = (mx - d.mx) / d.s, dy = (my - d.my) / d.s, k = d.handle
       const E = k.includes('e'), W = k.includes('w'), N = k.includes('n'), S = k.includes('s')
@@ -294,6 +327,14 @@ export default function App() {
   const patchLine = (id, p) => setLines((ls) => ls.map((l) => l.id === id ? { ...l, ...p } : l))
   const editText = (l, text) => patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
   const move = (i, d) => setLines((ls) => { const a = [...ls]; let j = i + d; while (icOnly && a[j] && named[j] && named[j].type === 'other') j += d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
+  const [wordMode, setWordMode] = useState(false) // "Colour words": drag across words on the picture to colour them
+  const [wsel, setWsel] = useState(null)          // { lid, a, b }: selected range inside one line's raw text
+  const applyWords = (open, close) => {
+    if (!wsel) return
+    const l = lines.find((x) => x.id === wsel.lid); if (!l) return
+    patchLine(l.id, { text: l.text.slice(0, wsel.a) + open + l.text.slice(wsel.a, wsel.b) + close + l.text.slice(wsel.b) })
+    setWsel(null)
+  }
   const selRef = useRef(null)
   const wrapSel = (open, close) => {
     const s = selRef.current; if (!s || s.start === s.end) { setStatus('Select some text in a line first'); return }
@@ -419,7 +460,7 @@ export default function App() {
     const typing = (t) => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file', 'button'].includes(t.type)))
     const onKey = (e) => {
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
-      if (e.key === 'Escape') { setSel(null); setShowKeys(false); return }
+      if (e.key === 'Escape') { setSel(null); setWsel(null); setShowKeys(false); return }
       if (mod && k === 's') { e.preventDefault(); if (act.current.hasImg) act.current.download(); return }
       if (typing(e.target)) return // inside a text box the browser's own undo and arrow keys stay in charge
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) act.current.redo(); else act.current.undo(); return }
@@ -494,6 +535,9 @@ export default function App() {
             <span className="dim val">{Math.round(chatSize * 100)}%</span>
             <button className="link" onClick={() => setSizes({ ...sizes, [sizeKey]: 1 })}>Reset</button>
             <span className="sep" />
+            <button className={'pill' + (wordMode ? ' on' : '')} onClick={() => { setWordMode(!wordMode); setWsel(null) }}
+              title="Drag across words on the picture to colour or blur them">Colour words</button>
+            <span className="sep" />
             <span className="dim">Preview</span>
             <div className="seg">
               <button onClick={() => zoomBy(1 / 1.25)} title="Zoom out the preview">−</button>
@@ -505,9 +549,31 @@ export default function App() {
           <div className="canvaswrap" ref={wrapRef}>
             <div style={{ position: 'relative', width: outW * Z, height: outH * Z }}>
               <canvas ref={canvasRef} style={{ width: outW * Z, height: outH * Z }}
-                className={drag ? 'drag' : ''}
+                className={(drag ? 'drag' : '') + (wordMode ? ' wordmode' : '')}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
-              {selL && selL.rows.length > 0 && (
+              {wordMode && wsel && (() => {
+                const rects = []
+                for (const L of layout) L.rows.forEach((r, i) => {
+                  if (r.lid !== wsel.lid) return
+                  let x = 0, x0 = null, x1 = 0
+                  for (const w of r.words) { if (w.ri >= wsel.a && w.ri + w.text.length <= wsel.b) { if (x0 === null) x0 = x; x1 = x + w.w } x += w.w }
+                  if (x0 !== null) rects.push({ L, i, x0, x1 })
+                })
+                if (!rects.length) return null
+                const f = rects[0], bx = (f.L.sx + f.x0 * f.L.s) * Z, by = (f.L.ty + f.i * f.L.lineH) * f.L.s * Z
+                return (<>
+                  {rects.map((q) => <div key={q.i} className="wordhl" style={{ left: (q.L.sx + q.x0 * q.L.s) * Z - 1, top: (q.L.ty + q.i * q.L.lineH) * q.L.s * Z, width: (q.x1 - q.x0) * q.L.s * Z + 2, height: q.L.lineH * q.L.s * Z }} />)}
+                  <div className="wordtool" style={{ left: Math.max(0, bx - 4), top: Math.max(0, by - 40) }} onPointerDown={(e) => e.stopPropagation()}>
+                    <button className="pill" onClick={() => applyWords('{p}', '{/p}')}><i className="dotc" style={{ background: colors.emote }} />Emote</button>
+                    <button className="pill" onClick={() => applyWords('{s}', '{/s}')}><i className="dotc" style={{ background: colors.say }} />Speech</button>
+                    <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
+                    <button className="pill" onClick={() => applyWords(`{${wrapColor}}`, '{/}')}>Colour</button>
+                    <button className="pill" onClick={() => { const l = lines.find((x) => x.id === wsel.lid); if (l) applyWords(`{${colors[l.type] || colors.other}}`, '{/}') }} title="Use the line's normal colour">Normal</button>
+                    <button className="pill" onClick={() => applyWords('{b}', '{/b}')}>Blur</button>
+                  </div>
+                </>)
+              })()}
+              {!wordMode && selL && selL.rows.length > 0 && (
                 <div className="selbox" style={{ left: selL.sx * Z - 11, top: selL.sy * Z - 6, width: selL.sw * Z + 22, height: selL.sh * Z + 12 }}>
                   {HANDLES.map((h) => (
                     <div key={h} className={'handle h-' + h}

@@ -166,3 +166,10 @@ input[type=range]:focus-visible { outline: 2px solid color-mix(in srgb, var(--ac
 /* Selection box: smaller handles, box pushed outward so handles never sit on the text */
 .selbox { box-sizing: border-box; padding: 0; }
 .handle { width: 8px; height: 8px; margin: -5px 0 0 -5px; border-radius: 2px; }
+
+/* Colour words mode: drag across words on the picture */
+canvas.wordmode { cursor: text; }
+.wordhl { position: absolute; background: rgba(123, 140, 255, .35); outline: 1px solid #fff; pointer-events: none; }
+.wordtool { position: absolute; display: flex; align-items: center; gap: 4px; padding: 4px; background: #14171d; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 4px 14px rgba(0,0,0,.45); z-index: 5; }
+.wordtool .pill { white-space: nowrap; }
+.wordtool input[type=color] { width: 26px; height: 24px; }
