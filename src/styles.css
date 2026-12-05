@@ -146,3 +146,9 @@ button.linkbtn { background: none; border: 0; color: var(--text); font: inherit;
   .hint.center { display: none; }
   .keys { right: 8px; left: 8px; width: auto; top: 90px; }
 }
+
+/* Block tab: fields never overflow the panel */
+.grid2 > * { min-width: 0; }
+.fld input, .fld select { width: 100%; box-sizing: border-box; }
+.card.block { transition: border-color .15s; }
+.card.block.sel { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }

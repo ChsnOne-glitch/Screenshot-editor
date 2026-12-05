@@ -655,10 +655,12 @@ export default function App() {
             {tab === 'blocks' && (<>
               {blocks.map((b, i) => (
                 <section key={b.id} className={'card block' + (b.id === sel ? ' sel' : '')} onClick={() => setSel(b.id)}>
-                  <div className="cardhead"><h3>Block {i + 1}</h3><span className="grow" />
-                    <button className="btn sm" onClick={() => snap(b.id, 'top')}>Snap top</button>
-                    <button className="btn sm" onClick={() => snap(b.id, 'bottom')}>Snap bottom</button>
+                  <div className="cardhead"><h3>Block {i + 1}</h3><span className="dim">{lines.filter((l) => l.block === b.id).length} lines</span><span className="grow" />
                     <button className="btn sm danger" onClick={() => removeBlock(b.id)} disabled={blocks.length < 2}>Remove</button></div>
+                  <div className="subtabs row" style={{ marginBottom: 10 }}>
+                    <button className="pill" onClick={() => snap(b.id, 'top')}>Snap to top</button>
+                    <button className="pill" onClick={() => snap(b.id, 'bottom')}>Snap to bottom</button>
+                  </div>
                   <div className="grid2">
                     <label className="fld">X<input type="number" value={b.x} onChange={(e) => patchBlock(b.id, { x: +e.target.value || 0 })} /></label>
                     <label className="fld">Y<input type="number" value={Math.round(layout.find((l) => l.b.id === b.id)?.ty ?? b.y)} onChange={(e) => patchBlock(b.id, { y: +e.target.value || 0, bottom: false })} /></label>
