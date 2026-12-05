@@ -187,10 +187,15 @@ export function draw(ctx, st, layout) {
     ctx.fillRect(0, y0, outW, y1 - y0)
   }
   // optional solid black bar behind a block (hides the picture under the chat)
-  for (const { b, rows, sy, sh } of layout) {
+  // one black box per line, ending where that line's text ends (like the in-game chat)
+  for (const { b, rows, sx, sy, lineH } of layout) {
     if (!b.solid || !rows.length) continue
     ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
-    ctx.fillRect(0, sy - 4 * s, outW, sh + 8 * s)
+    const lh = lineH * s
+    rows.forEach((row, i) => {
+      const y0 = Math.round(sy + i * lh), y1 = Math.round(sy + (i + 1) * lh)
+      ctx.fillRect(Math.floor(sx - 3 * s), y0, Math.ceil(row.w * s + 6 * s), y1 - y0)
+    })
   }
   ctx.textBaseline = 'alphabetic'
   ctx.lineJoin = 'round'
