@@ -331,6 +331,17 @@ export default function App() {
   const [wsel, setWsel] = useState(null)          // { lid, a, b, t }: selected range inside one line's raw text (t = that text when selected)
   const lineTextRef = useRef({}); lineTextRef.current = Object.fromEntries(lines.map((l) => [l.id, l.text]))
   useEffect(() => { if (wsel && lineTextRef.current[wsel.lid] !== wsel.t) setWsel(null) }, [lines]) // text edited, undone or reloaded: drop the old selection
+  // take the blur off the selected words only: close any open {b} before the selection, drop the {b} tags inside it, reopen after it
+  const unblurWords = () => {
+    if (!wsel) return
+    const l = lines.find((x) => x.id === wsel.lid); if (!l) return
+    if (l.text !== wsel.t) { setWsel(null); setStatus('The text changed. Select the words again.'); return }
+    const depthAt = (n) => { let d = 0; for (const m of l.text.slice(0, n).matchAll(/\{(\/?)b\}/g)) d = Math.max(0, d + (m[1] ? -1 : 1)); return d }
+    const inner = l.text.slice(wsel.a, wsel.b).replace(/\{\/?b\}/g, '')
+    const text = l.text.slice(0, wsel.a) + '{/b}'.repeat(depthAt(wsel.a)) + inner + '{b}'.repeat(depthAt(wsel.b)) + l.text.slice(wsel.b)
+    patchLine(l.id, { text: text.replace(/(\{b\}\{\/b\})+/g, '') }) // drop the empty pairs this leaves behind
+    setWsel(null)
+  }
   const applyWords = (open, close) => {
     if (!wsel) return
     const l = lines.find((x) => x.id === wsel.lid); if (!l) return
@@ -556,10 +567,11 @@ export default function App() {
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
               {wordMode && wsel && (() => {
                 const rects = []
+                let nWords = 0, nBlur = 0
                 for (const L of layout) L.rows.forEach((r, i) => {
                   if (r.lid !== wsel.lid) return
                   let x = 0, x0 = null, x1 = 0
-                  for (const w of r.words) { if (w.ri >= wsel.a && w.ri + w.text.length <= wsel.b) { if (x0 === null) x0 = x; x1 = x + w.w } x += w.w }
+                  for (const w of r.words) { if (w.ri >= wsel.a && w.ri + w.text.length <= wsel.b) { if (x0 === null) x0 = x; x1 = x + w.w; if (!/^\s+$/.test(w.text)) { nWords++; if (w.blur) nBlur++ } } x += w.w }
                   if (x0 !== null) rects.push({ L, i, x0, x1 })
                 })
                 if (!rects.length) return null
@@ -572,7 +584,9 @@ export default function App() {
                     <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
                     <button className="pill" onClick={() => applyWords(`{${wrapColor}}`, '{/}')}>Colour</button>
                     <button className="pill" onClick={() => { const l = lines.find((x) => x.id === wsel.lid); if (l) applyWords(`{${colors[l.type] || colors.other}}`, '{/}') }} title="Use the line's normal colour">Normal</button>
-                    <button className="pill" onClick={() => applyWords('{b}', '{/b}')}>Blur</button>
+                    {nWords > 0 && nBlur === nWords
+                      ? <button className="pill on" onClick={unblurWords} title="Take the blur off the selected words">Unblur</button>
+                      : <button className="pill" onClick={() => applyWords('{b}', '{/b}')} title="Blur the selected words">Blur</button>}
                   </div>
                 </>)
               })()}
