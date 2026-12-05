@@ -237,8 +237,11 @@ export default function App() {
       const lid = hit.rows[Math.floor((my / hit.s - hit.ty) / hit.lineH)]?.lid // clicking text opens its line in the Lines list
       if (lid != null) { setOpenLine(lid); if (tabRef.current === 'chat') setChatView('lines') }
     }
-    if (hit) { setSel(hit.b.id); dragRef.current = { kind: 'block', id: hit.b.id, mx, my, bx: hit.b.x, ty: hit.ty, s: hit.s } }
-    else { setSel(null); dragRef.current = { kind: 'pan', mx, my, v: viewRef.current } } // clicking away deselects
+    // a plain click on a word (no drag) selects it for colouring; Shift+click extends the selection along the same line
+    let word = hit ? wordAt(mx, my, null) : null
+    if (word && e.shiftKey && wsel && wsel.lid === word.lid) word = { lid: word.lid, a: Math.min(wsel.a, word.a), b: Math.max(wsel.b, word.b), t: wsel.t }
+    if (hit) { setSel(hit.b.id); dragRef.current = { kind: 'block', id: hit.b.id, mx, my, bx: hit.b.x, ty: hit.ty, s: hit.s, word, moved: false } }
+    else { setSel(null); setWsel(null); dragRef.current = { kind: 'pan', mx, my, v: viewRef.current } } // clicking away deselects
     setDrag(true)
   }
   const onMove = (e) => {
@@ -276,9 +279,19 @@ export default function App() {
       else if (N) { const nl = clampL(d.lineH - dy / d.n); patchBlock(d.id, { lineH: nl, bottom: false, y: Math.round(d.ty + d.h0 - nl * d.n) }) }
     }
     else if (d.kind === 'pan') setView({ ...d.v, x: d.v.x + mx - d.mx, y: d.v.y + my - d.my })
-    else setBlocks((bs) => bs.map((b) => b.id === d.id ? { ...b, bottom: false, x: Math.round(d.bx + (mx - d.mx) / d.s), y: Math.round(d.ty + (my - d.my) / d.s) } : b))
+    else {
+      if (!d.moved) { // a tiny wobble is still a click on a word; only a real drag moves the block
+        if (Math.abs(mx - d.mx) + Math.abs(my - d.my) <= 4) return
+        d.moved = true; setWsel(null)
+      }
+      setBlocks((bs) => bs.map((b) => b.id === d.id ? { ...b, bottom: false, x: Math.round(d.bx + (mx - d.mx) / d.s), y: Math.round(d.ty + (my - d.my) / d.s) } : b))
+    }
   }
-  const onUp = () => { dragRef.current = null; setDrag(false) }
+  const onUp = () => {
+    const d = dragRef.current
+    if (d && d.kind === 'block' && !d.moved && d.word) setWsel(d.word) // click without dragging = select that word
+    dragRef.current = null; setDrag(false)
+  }
   // resize handles on the selected block: right edge = wrap width, corner = scale the whole block
   const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
   const startResize = (handle) => (e) => {
@@ -575,7 +588,7 @@ export default function App() {
               <canvas ref={canvasRef} style={{ width: outW * Z, height: outH * Z }}
                 className={(drag ? 'drag' : '') + (wordMode ? ' wordmode' : '')}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
-              {wordMode && wsel && (() => {
+              {wsel && (() => {
                 const rects = []
                 let nWords = 0, nBlur = 0
                 for (const L of layout) L.rows.forEach((r, i) => {
@@ -626,7 +639,7 @@ export default function App() {
               )}
             </div>
           </div>
-          <div className="hint center">Scroll on the dark area to zoom the view · scroll on the picture to zoom inside the frame · drag text to move it</div>
+          <div className="hint center">{wordMode ? 'Colour words is on: click or drag across words on the picture to colour or blur them. Click the button again to move text again.' : 'Scroll on the dark area to zoom the view · scroll on the picture to zoom inside the frame · drag text to move it · click a word to colour or blur it (Shift+click to extend)'}</div>
           {status && <div className="toast">{status}</div>}
         </div>
 
@@ -723,7 +736,7 @@ export default function App() {
                             <button className="pill" title="Colour the selected words with the custom colour" onClick={() => wrapSel(`{${wrapColor}}`, '{/}')}>Colour</button>
                             <button className="pill" title="Blur the selected words (hide names, numbers...)" onClick={() => wrapSel('{b}', '{/b}')}>Blur</button>
                           </div>
-                          <p className="hint" style={{ margin: '6px 0 0' }}>Select words in the box above, then pick a colour or blur.</p>
+                          <p className="hint" style={{ margin: '6px 0 0' }}>Select words in the box above, then pick a colour or blur. Or just click a word on the screenshot itself; Shift+click extends the selection.</p>
                           <div className="tool" style={{ marginTop: 8 }}>
                             <label className="fld inl">Block<select value={l.block} onChange={(e) => patchLine(l.id, { block: +e.target.value })}>{blocks.map((b, bi) => <option key={b.id} value={b.id}>{bi + 1}</option>)}</select></label>
                             <label className="fld inl">Type<select value={l.type} onChange={(e) => patchLine(l.id, { type: e.target.value, override: true })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
