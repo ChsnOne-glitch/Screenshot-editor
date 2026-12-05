@@ -508,7 +508,7 @@ export default function App() {
                 className={drag ? 'drag' : ''}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
               {selL && selL.rows.length > 0 && (
-                <div className="selbox" style={{ left: (selL.sx - 1) * Z, top: (selL.sy - 1) * Z, width: (selL.sw + 2) * Z, height: (selL.sh + 2) * Z }}>
+                <div className="selbox" style={{ left: selL.sx * Z - 5, top: selL.sy * Z - 4, width: selL.sw * Z + 10, height: selL.sh * Z + 8 }}>
                   {HANDLES.map((h) => (
                     <div key={h} className={'handle h-' + h}
                       title={h.length === 2 ? 'Drag to scale the block' : (h === 'n' || h === 's') ? 'Drag to change line spacing' : 'Drag to change the width'}

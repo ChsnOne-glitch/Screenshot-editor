@@ -162,3 +162,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: 
 input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid #0f1218; box-shadow: 0 0 0 1px var(--accent); }
 input[type=range]:disabled { opacity: .4; cursor: default; }
 input[type=range]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 3px; border-radius: 4px; }
+
+/* Selection box: smaller handles, box pushed outward so handles never sit on the text */
+.selbox { box-sizing: border-box; padding: 0; }
+.handle { width: 8px; height: 8px; margin: -5px 0 0 -5px; border-radius: 2px; }
