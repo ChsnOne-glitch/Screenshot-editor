@@ -203,10 +203,13 @@ export function draw(ctx, st, layout) {
       continue
     }
     const lh = lineH * s
+    // all lines go into ONE path (filled once), and each overlaps the next a little, so zoomed previews never show a seam
+    ctx.beginPath()
     rows.forEach((row, i) => {
-      const y0 = Math.round(sy + i * lh - (i === 0 ? pad : 0)), y1 = Math.round(sy + (i + 1) * lh + (i === rows.length - 1 ? pad : 0))
-      ctx.fillRect(Math.floor(sx - pad), y0, Math.ceil(row.w * s + 2 * pad), y1 - y0)
+      const y0 = sy + i * lh - (i === 0 ? pad : 0), y1 = sy + (i + 1) * lh + (i === rows.length - 1 ? pad : 0.75 * s)
+      ctx.rect(sx - pad, y0, row.w * s + 2 * pad, y1 - y0)
     })
+    ctx.fill()
   }
   ctx.textBaseline = 'alphabetic'
   ctx.lineJoin = 'round'
