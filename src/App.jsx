@@ -828,8 +828,10 @@ export default function App() {
               <section className="card">
                 <div className="cardhead"><h3>Colours</h3><span className="grow" /><button className="link" onClick={() => setColors(DEFAULT_COLORS)}>Reset</button></div>
                 <div className="swatches">
+                  {wsel && <p className="hint" style={{ gridColumn: '1 / -1', margin: 0 }}>Words are selected: click a colour below to use it on them. Press Esc to go back to editing the colours.</p>}
                   {Object.keys(COLOR_LABELS).map((k) => (
-                    <label className="sw" key={k}>
+                    <label className="sw" key={k} title={wsel ? 'Colour the selected words with this colour' : undefined}
+                      onClick={(e) => { if (wsel) { e.preventDefault(); applyWords(`{${colors[k]}}`, '{/}') } }}>
                       <input type="color" value={colors[k]} onChange={(e) => setColors({ ...colors, [k]: e.target.value.toUpperCase() })} />
                       <span>{COLOR_LABELS[k]}<small>{colors[k]}</small></span>
                     </label>
