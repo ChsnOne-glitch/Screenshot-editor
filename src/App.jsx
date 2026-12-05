@@ -65,6 +65,7 @@ export default function App() {
   const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
   const [outline, setOutline] = useState(saved.outline ?? 2.5)
   const [shadow, setShadow] = useState(saved.shadow ?? true)
+  const [shadowBlur, setShadowBlur] = useState(typeof saved.shadowBlur === 'number' ? saved.shadowBlur : 2)
   const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
   const [wrapW, setWrapW] = useState(saved.wrapW || 0)
   const [wrapColor, setWrapColor] = useState('#FFD700')
@@ -80,7 +81,7 @@ export default function App() {
   const chatSize = sizes[sizeKey] ?? 1
   const scale = (autoFit ? outW / DESIGN_W : 1) * chatSize
   const designW = autoFit ? DESIGN_W : outW
-  const st = { outW, outH, img, view, lines: named, blocks, hidden, icOnly, keepSpacing, starStyle, guessMix, colors, font, lineH, outline, shadow, wrapW, scale, designW }
+  const st = { outW, outH, img, view, lines: named, blocks, hidden, icOnly, keepSpacing, starStyle, guessMix, colors, font, lineH, outline, shadow, shadowBlur, wrapW, scale, designW }
   const layout = layoutBlocks(mctx, st)
   const layoutRef = useRef(layout); layoutRef.current = layout
   const viewRef = useRef(view); viewRef.current = view
@@ -99,8 +100,8 @@ export default function App() {
     draw(g, st, layout)
   })
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
-  }, [colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
+    try { localStorage.setItem(KEY, JSON.stringify({ colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
+  }, [colors, font, lineH, outline, shadow, shadowBlur, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
   useEffect(() => {
     if (!status) return
     const t = setTimeout(() => setStatus(''), 3000)
@@ -121,7 +122,7 @@ export default function App() {
     const r = new FileReader()
     r.onload = () => setImage(r.result, (im) => {
       // fixed presets keep their frame (800x600 / 600x720); otherwise the height follows the image
-      const h = (preset === '800' || preset === '600') ? outH : Math.round(outW * im.height / im.width)
+      const h = (preset === '800' || preset === '600' || preset === '500') ? outH : Math.round(outW * im.height / im.width)
       setOutH(h); fit(im, outW, h); setTab('chat')
     })
     r.readAsDataURL(file)
@@ -408,6 +409,7 @@ export default function App() {
                   <button className={'chip' + (preset === '460' ? ' on' : '')} onClick={() => setSize(460, img ? Math.round(460 * img.height / img.width) : outH, '460')}>460 wide</button>
                   <button className={'chip' + (preset === '800' ? ' on' : '')} onClick={() => setSize(800, 600, '800')}>800 × 600</button>
                   <button className={'chip' + (preset === '600' ? ' on' : '')} onClick={() => setSize(600, 720, '600')}>600 × 720</button>
+                  <button className={'chip' + (preset === '500' ? ' on' : '')} onClick={() => setSize(500, 650, '500')}>500 × 650</button>
                 </div>
                 <button className="btn wide" onClick={() => img && fit(img, outW, outH)} disabled={!img}>Re-fit image to frame</button>
                 <p className="hint">Exported at exactly this size, 1:1.</p>
@@ -509,7 +511,10 @@ export default function App() {
                 <label className="switch"><input type="checkbox" checked={guessMix} onChange={(e) => setGuessMix(e.target.checked)} /><span>Guess emote / speech mixes when the log has no stars</span></label>
                 <label className="switch"><input type="checkbox" checked={autoFit} onChange={(e) => setAutoFit(e.target.checked)} /><span>Fit chat to picture size (same line breaks at any size)</span></label>
                 <label className="switch"><input type="checkbox" checked={keepSpacing} onChange={(e) => setKeepSpacing(e.target.checked)} /><span>Keep native GTA:W spacing (line height 1.25 × font)</span></label>
-                <div className="row"><span className="lbl">Outline</span><input type="range" min="0" max="6" step="0.1" value={outline} onChange={(e) => setOutline(+e.target.value)} /><span className="val">{outline}</span></div>
+                <div className="row"><span className="lbl">Outline</span><input type="range" min="0" max="5" step="0.05" value={outline} onChange={(e) => setOutline(+e.target.value)} /><span className="val">{outline}</span></div>
+                <div className="row"><span className="lbl">Shadow blur</span><input type="range" min="0" max="5" step="0.25" value={shadowBlur} disabled={!shadow} onChange={(e) => setShadowBlur(+e.target.value)} /><span className="val">{shadowBlur}</span></div>
+                <p className="hint">Thin letters and small holes (A, B, e, 8, @) stay clearer with a lower outline.</p>
+                <button className="btn sm" onClick={() => { setOutline(2.5); setShadowBlur(2) }}>Reset outline</button>
                 <label className="switch"><input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} /><span>Soft drop shadow</span></label>
                 <div className="row"><span className="lbl">Wrap width</span><input type="number" value={wrapW || designW - 20} onChange={(e) => setWrapW(Math.max(20, +e.target.value || 0))} /><button className="btn sm" onClick={() => setWrapW(0)}>Auto</button></div>
               </section>

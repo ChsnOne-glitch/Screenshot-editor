@@ -178,28 +178,32 @@ export function draw(ctx, st, layout) {
   ctx.lineWidth = outline
   const k = ctx.getTransform().a // preview zoom factor already on the context; shadows ignore transforms, so scale them by hand
   ctx.scale(s, s)
-  // Pass 1: every outline/shadow of every row and block. Pass 2: every fill. Doing fills last keeps a row's
-  // outline from painting black over the letters of the row above it (those were the dark patches).
-  for (const pass of ['stroke', 'fill']) {
+  // Pass 1: all outlines go onto ONE flat black layer, which is then drawn once with the soft shadow.
+  // (Shadowing each word separately made neighbouring shadows overlap and darken into black patches.)
+  // Pass 2: every coloured fill on top, so outlines never cover letters of the row above.
+  const eachWord = (fn) => {
     for (const { b, rows, font, lineH, ty } of layout) {
       rows.forEach((row, i) => {
         const y = ty + i * lineH + font
         let x = b.x
-        for (const wd of row.words) {
-          ctx.font = fontStr(font, wd.italic)
-          if (pass === 'stroke') {
-            if (outline > 0) {
-              ctx.save()
-              if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s * k; ctx.shadowOffsetY = s * k; ctx.shadowBlur = 2 * s * k }
-              ctx.strokeStyle = '#000'
-              ctx.strokeText(wd.text, x, y)
-              ctx.restore()
-            }
-          } else { ctx.fillStyle = wd.color; ctx.fillText(wd.text, x, y) }
-          x += wd.w
-        }
+        for (const wd of row.words) { fn(wd, x, y, font); x += wd.w }
       })
     }
   }
+  if (outline > 0) {
+    const M = ctx.getTransform()
+    const lay = document.createElement('canvas')
+    lay.width = ctx.canvas.width; lay.height = ctx.canvas.height
+    const l = lay.getContext('2d')
+    l.setTransform(M)
+    l.textBaseline = 'alphabetic'; l.lineJoin = 'round'; l.miterLimit = 2; l.lineWidth = outline; l.strokeStyle = '#000'
+    eachWord((wd, x, y, font) => { l.font = fontStr(font, wd.italic); l.strokeText(wd.text, x, y) })
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s * k; ctx.shadowOffsetY = s * k; ctx.shadowBlur = (st.shadowBlur ?? 2) * s * k }
+    ctx.drawImage(lay, 0, 0)
+    ctx.restore()
+  }
+  eachWord((wd, x, y, font) => { ctx.font = fontStr(font, wd.italic); ctx.fillStyle = wd.color; ctx.fillText(wd.text, x, y) })
   ctx.restore()
 }
