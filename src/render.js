@@ -114,7 +114,7 @@ export function wrapSegments(ctx, segs, maxW, size) {
 const stepCache = new WeakMap()
 function stepDown(img, scale) {
   if (scale >= 0.5) return img
-  const steps = Math.floor(Math.log2(1 / scale))
+  const steps = Math.min(12, Math.floor(Math.log2(1 / scale))) // capped: a crafted tiny scale must not loop forever
   const hit = stepCache.get(img)
   if (hit && hit.steps === steps) return hit.src
   let src = img, w = img.width, h = img.height

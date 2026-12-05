@@ -219,7 +219,7 @@ export default function App() {
       if (!real.length) continue
       for (const w of row.words) { if (w.ri >= 0 && !/^\s+$/.test(w.text) && nx >= x) pick = w; x += w.w }
       if (!pick) pick = real[0]
-      return { lid: row.lid, a: pick.ri, b: pick.ri + pick.text.length }
+      return { lid: row.lid, a: pick.ri, b: pick.ri + pick.text.length, t: lineTextRef.current[row.lid] }
     }
     return null
   }
@@ -229,7 +229,7 @@ export default function App() {
     if (wordMode) {
       const w = wordAt(mx, my, null)
       setWsel(w)
-      dragRef.current = w ? { kind: 'words', lid: w.lid, a0: w.a, b0: w.b } : null
+      dragRef.current = w ? { kind: 'words', lid: w.lid, a0: w.a, b0: w.b, t: w.t } : null
       return
     }
     const hit = [...layoutRef.current].reverse().find((l) => l.rows.length && mx >= l.sx && mx <= l.sx + l.sw && my >= l.sy && my <= l.sy + l.sh)
@@ -246,7 +246,7 @@ export default function App() {
     const [mx, my] = pos(e)
     if (d.kind === 'words') {
       const w = wordAt(mx, my, d.lid)
-      if (w) setWsel({ lid: d.lid, a: Math.min(d.a0, w.a), b: Math.max(d.b0, w.b) })
+      if (w) setWsel({ lid: d.lid, a: Math.min(d.a0, w.a), b: Math.max(d.b0, w.b), t: d.t })
       return
     }
     if (d.kind === 'resize') {
@@ -328,10 +328,13 @@ export default function App() {
   const editText = (l, text) => patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
   const move = (i, d) => setLines((ls) => { const a = [...ls]; let j = i + d; while (icOnly && a[j] && named[j] && named[j].type === 'other') j += d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
   const [wordMode, setWordMode] = useState(false) // "Colour words": drag across words on the picture to colour them
-  const [wsel, setWsel] = useState(null)          // { lid, a, b }: selected range inside one line's raw text
+  const [wsel, setWsel] = useState(null)          // { lid, a, b, t }: selected range inside one line's raw text (t = that text when selected)
+  const lineTextRef = useRef({}); lineTextRef.current = Object.fromEntries(lines.map((l) => [l.id, l.text]))
+  useEffect(() => { if (wsel && lineTextRef.current[wsel.lid] !== wsel.t) setWsel(null) }, [lines]) // text edited, undone or reloaded: drop the old selection
   const applyWords = (open, close) => {
     if (!wsel) return
     const l = lines.find((x) => x.id === wsel.lid); if (!l) return
+    if (l.text !== wsel.t) { setWsel(null); setStatus('The text changed. Select the words again.'); return } // never splice at stale positions
     patchLine(l.id, { text: l.text.slice(0, wsel.a) + open + l.text.slice(wsel.a, wsel.b) + close + l.text.slice(wsel.b) })
     setWsel(null)
   }
@@ -393,7 +396,7 @@ export default function App() {
         setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
         setColors(colors2); setFont(clampN(s.font, 6, 60, 12)); setLineH(clampN(s.lineH, 6, 80, 15)); setOutline(clampN(s.outline, 0, 5, 1.5)); setShadowBlur(clampN(s.shadowBlur, 0, 5, 0)); setDefringe(clampN(s.defringe, 0, 2, 0))
         setShadow(s.shadow ?? true); setWrapW(clampN(s.wrapW, 0, 6000, 0))
-        if (d.image) setImage(d.image, () => setView(d.view || { x: 0, y: 0, scale: 1 }))
+        if (d.image) setImage(d.image, () => setView(d.view ? { x: clampN(d.view.x, -1e5, 1e5, 0), y: clampN(d.view.y, -1e5, 1e5, 0), scale: clampN(d.view.scale, 0.01, 50, 1) } : { x: 0, y: 0, scale: 1 }))
         setStatus('Project loaded')
       } catch { setStatus('Could not read that project file') }
     })
@@ -454,7 +457,7 @@ export default function App() {
     const l = layoutRef.current.find((x) => x.b.id === sel); if (!l) return
     setBlocks((bs) => bs.map((b) => b.id === sel ? { ...b, bottom: false, x: Math.round(b.x + dx), y: Math.round(l.ty + dy) } : b))
   }
-  const act = useRef({}); act.current = { undo, redo, download, loadFile, nudge, hasSel: sel != null, hasImg: !!img }
+  const act = useRef({}); act.current = { undo, redo, download, loadFile, nudge, hasSel: sel != null && !wordMode, hasImg: !!img }
   const tabRef = useRef(tab); tabRef.current = tab
   useEffect(() => {
     const typing = (t) => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file', 'button'].includes(t.type)))
@@ -550,7 +553,7 @@ export default function App() {
             <div style={{ position: 'relative', width: outW * Z, height: outH * Z }}>
               <canvas ref={canvasRef} style={{ width: outW * Z, height: outH * Z }}
                 className={(drag ? 'drag' : '') + (wordMode ? ' wordmode' : '')}
-                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
               {wordMode && wsel && (() => {
                 const rects = []
                 for (const L of layout) L.rows.forEach((r, i) => {
