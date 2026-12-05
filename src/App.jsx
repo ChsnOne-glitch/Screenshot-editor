@@ -1,0 +1,512 @@
+import React, { useEffect, useRef, useState, useMemo } from 'react'
+import { parseChatlog, detect, withNames, DEFAULT_COLORS, nid, bumpIds } from './parser.js'
+import { draw, layoutBlocks } from './render.js'
+
+const SAMPLE = `[15:04:20] Spiros Xaralampidis says: Had something to take care of, y'know. My bad for being late.
+[15:04:22] Xavier Gardet says: We chillin', no complaints. *Congratulations on yo' promotion.*
+[15:04:25] Spiros Xaralampidis says [low] (to Xavier Gardet): Say, though -- down to talk a bit after the shift?
+[15:04:29] [!] Xavier Gardet says [low] (to Spiros Xaralampidis): Yawp, hope this time it ain't no emergencies.
+[15:04:31] * Xavier Gardet leans against the Primo. What you tryina' talmbout then, my boy?
+[15:04:35] Spiros Xaralampidis says [lower] (to Xavier Gardet): Thought about asking you something. {p}He then pats Xavier's back.{/p}
+[15:04:40] You have been paid $1,250.
+[15:04:41] [INFO] Your player ID is 193.
+[15:04:44] Ariadne Xaralampidis says [lower]: *It is done.*`
+
+const COLOR_LABELS = { say: 'Says', low: 'Says [low]', lower: 'Says [lower]', emote: 'Emote / do', money: 'Payments', phone: 'Phone (other end)', call: 'Call messages', bang: '[!] tag', other: 'Other' }
+const TYPES = ['say', 'low', 'lower', 'emote', 'money', 'phone', 'call', 'other']
+const TABS = [['image', 'Image'], ['chat', 'Chatlog'], ['blocks', 'Blocks'], ['style', 'Style']]
+const KEY = 'rp-chatlog-editor-v1'
+const mctx = document.createElement('canvas').getContext('2d')
+
+// Editable text of one block (one line per row, "[!] " prefix for [!] lines)
+function BlockText({ block, lines, onCommit }) {
+  const text = lines.map((l) => (l.bang ? '[!] ' : '') + l.text).join('\n')
+  const [val, setVal] = useState(text)
+  const ref = useRef(null)
+  useEffect(() => { if (document.activeElement !== ref.current) setVal(text) }, [text])
+  return (
+    <textarea ref={ref} className="bt" rows={Math.min(8, Math.max(3, lines.length + 1))} value={val} spellCheck={false}
+      placeholder="This block has no lines yet."
+      onChange={(e) => { setVal(e.target.value); onCommit(block.id, e.target.value) }} />
+  )
+}
+
+const loadSettings = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } }
+const DESIGN_W = 460 // the chat is laid out as in a 460px-wide screenshot, then scaled to the picture
+const newBlock = (id, y, bottom = false) => ({ id, x: 10, y, bottom, gradient: true, opacity: 0.5 })
+
+export default function App() {
+  const saved = useMemo(loadSettings, [])
+  const canvasRef = useRef(null)
+  const [tab, setTab] = useState('image')
+  const [zoom, setZoom] = useState(saved.zoom || 1)
+  const [fitMode, setFitMode] = useState(saved.fitMode ?? true) // preview zoom: fit the window, or a fixed percentage
+  const [avail, setAvail] = useState({ w: 800, h: 600 })
+  const wrapRef = useRef(null)
+  const stageRef = useRef(null)
+  const [img, setImg] = useState(null)
+  const [imgSrc, setImgSrc] = useState(null)
+  const [outW, setOutW] = useState(saved.outW || 460)
+  const [outH, setOutH] = useState(saved.outH || 300)
+  const [preset, setPreset] = useState(saved.preset ?? '460') // '460' (height follows the image), '800', '600', or null (custom)
+  const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
+  const [raw, setRaw] = useState('')
+  const [lines, setLines] = useState([])
+  const [blocks, setBlocks] = useState([newBlock(0, 5)])
+  const [sel, setSel] = useState(0)
+  const [hiddenArr, setHiddenArr] = useState([])
+  const [colors, setColors] = useState({ ...DEFAULT_COLORS, ...(saved.colors || {}) })
+  const [font, setFont] = useState(saved.font || 12)
+  const [lineH, setLineH] = useState(saved.lineH || 15)
+  const [sizes, setSizes] = useState(saved.sizes || {}) // chat size multiplier remembered per size preset
+  const [guessMix, setGuessMix] = useState(saved.guessMix ?? true)
+  const [starStyle, setStarStyle] = useState(saved.starStyle || 'emote')
+  const [autoFit, setAutoFit] = useState(saved.autoFit ?? true)
+  const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
+  const [outline, setOutline] = useState(saved.outline ?? 2.5)
+  const [shadow, setShadow] = useState(saved.shadow ?? true)
+  const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
+  const [wrapW, setWrapW] = useState(saved.wrapW || 0)
+  const [wrapColor, setWrapColor] = useState('#FFD700')
+  const [over, setOver] = useState(false)
+  const [drag, setDrag] = useState(false)
+  const [status, setStatus] = useState('')
+
+  const named = useMemo(() => withNames(lines), [lines])
+  const names = useMemo(() => [...new Set(named.filter((l) => l.name).map((l) => l.name))], [named])
+  const hidden = useMemo(() => new Set(hiddenArr), [hiddenArr])
+  const filtered = named.filter((l) => l.type === 'other').length
+  const sizeKey = preset ?? 'custom'
+  const chatSize = sizes[sizeKey] ?? 1
+  const scale = (autoFit ? outW / DESIGN_W : 1) * chatSize
+  const designW = autoFit ? DESIGN_W : outW
+  const st = { outW, outH, img, view, lines: named, blocks, hidden, icOnly, keepSpacing, starStyle, guessMix, colors, font, lineH, outline, shadow, wrapW, scale, designW }
+  const layout = layoutBlocks(mctx, st)
+  const layoutRef = useRef(layout); layoutRef.current = layout
+  const viewRef = useRef(view); viewRef.current = view
+
+  useEffect(() => { draw(canvasRef.current.getContext('2d'), st, layout) })
+  useEffect(() => {
+    try { localStorage.setItem(KEY, JSON.stringify({ colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
+  }, [colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
+  useEffect(() => {
+    if (!status) return
+    const t = setTimeout(() => setStatus(''), 3000)
+    return () => clearTimeout(t)
+  }, [status])
+
+  const fit = (im, w, h) => {
+    const s = Math.max(w / im.width, h / im.height)
+    setView({ scale: s, x: (w - im.width * s) / 2, y: (h - im.height * s) / 2 })
+  }
+  const setImage = (src, then) => {
+    const im = new Image()
+    im.onload = () => { setImg(im); setImgSrc(src); then(im) }
+    im.src = src
+  }
+  const loadFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return
+    const r = new FileReader()
+    r.onload = () => setImage(r.result, (im) => {
+      // fixed presets keep their frame (800x600 / 600x720); otherwise the height follows the image
+      const h = (preset === '800' || preset === '600') ? outH : Math.round(outW * im.height / im.width)
+      setOutH(h); fit(im, outW, h); setTab('chat')
+    })
+    r.readAsDataURL(file)
+  }
+  const setSize = (w, h, p = null) => { setOutW(w); setOutH(h); setPreset(p); if (img) fit(img, w, h) }
+
+  // canvas pixel position of a pointer event (accounts for preview zoom)
+  const pos = (e) => {
+    const r = canvasRef.current.getBoundingClientRect()
+    return [(e.clientX - r.left) * outW / r.width, (e.clientY - r.top) * outH / r.height]
+  }
+  const posRef = useRef(pos); posRef.current = pos
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') setSel(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // measure the preview area (for Fit) and let Ctrl+scroll zoom the whole preview
+  useEffect(() => {
+    const w = wrapRef.current, stage = stageRef.current
+    const ro = new ResizeObserver(() => setAvail({ w: w.clientWidth, h: w.clientHeight }))
+    ro.observe(w)
+    // scrolling over the dark area around the screenshot (or Ctrl + scroll anywhere) zooms the whole preview, like Photoshop
+    const onStageWheel = (e) => {
+      const onPicture = e.target.closest && e.target.closest('canvas, .selbox, .empty')
+      if (e.ctrlKey || e.metaKey || !onPicture) { e.preventDefault(); zoomByRef.current(Math.exp(-e.deltaY * 0.002)) }
+    }
+    stage.addEventListener('wheel', onStageWheel, { passive: false })
+    return () => { ro.disconnect(); stage.removeEventListener('wheel', onStageWheel) }
+  }, [])
+
+  // wheel zoom
+  useEffect(() => {
+    const c = canvasRef.current
+    const onWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return // Ctrl+scroll zooms the whole preview instead (handled on the stage)
+      e.preventDefault()
+      const [mx, my] = posRef.current(e)
+      const v = viewRef.current
+      const ns = Math.min(Math.max(v.scale * Math.exp(-e.deltaY * 0.0015), 0.05), 20)
+      const k = ns / v.scale
+      setView({ scale: ns, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k })
+    }
+    c.addEventListener('wheel', onWheel, { passive: false })
+    return () => c.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // pointer: drag a text block if hit, otherwise pan the image
+  const dragRef = useRef(null)
+  const onDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const [mx, my] = pos(e)
+    const hit = [...layoutRef.current].reverse().find((l) => l.rows.length && mx >= l.sx && mx <= l.sx + l.sw && my >= l.sy && my <= l.sy + l.sh)
+    if (hit) { setSel(hit.b.id); dragRef.current = { kind: 'block', id: hit.b.id, mx, my, bx: hit.b.x, ty: hit.ty, s: hit.s } }
+    else { setSel(null); dragRef.current = { kind: 'pan', mx, my, v: viewRef.current } } // clicking away deselects
+    setDrag(true)
+  }
+  const onMove = (e) => {
+    const d = dragRef.current; if (!d) return
+    const [mx, my] = pos(e)
+    if (d.kind === 'resize') {
+      const dx = (mx - d.mx) / d.s, dy = (my - d.my) / d.s, k = d.handle
+      const E = k.includes('e'), W = k.includes('w'), N = k.includes('n'), S = k.includes('s')
+      const clampW = (v) => Math.min(3000, Math.max(40, Math.round(v)))
+      const clampL = (v) => Math.min(80, Math.max(6, Math.round(v)))
+      if (k.length === 2) {
+        // corner: scale the whole block, the opposite corner stays put
+        const fx = (d.w0 + (E ? dx : -dx)) / d.w0, fy = (d.h0 + (S ? dy : -dy)) / d.h0
+        const f = Math.max(0.3, Math.abs(fx - 1) >= Math.abs(fy - 1) ? fx : fy)
+        const p = { font: Math.max(6, Math.round(d.font * f * 2) / 2), wrapW: clampW(d.ww * f) }
+        if (!keepSpacing) p.lineH = clampL(d.lineH * f)
+        if (W) p.x = Math.round(d.bx + d.w0 - d.w0 * f)
+        if (N) p.y = Math.round(d.ty + d.h0 - d.h0 * f)
+        patchBlock(d.id, { y: d.ty, bottom: false, ...p })
+      } else if (E) patchBlock(d.id, { wrapW: clampW(d.ww + dx) })
+      else if (W) { const nw = clampW(d.ww - dx); patchBlock(d.id, { wrapW: nw, x: Math.round(d.bx + d.ww - nw) }) }
+      else if (keepSpacing) {
+        // native spacing is locked, so top/bottom edges scale the whole block (text, spacing and width together)
+        const f = Math.max(0.3, (d.h0 + (S ? dy : -dy)) / d.h0)
+        const p = { font: Math.max(6, Math.round(d.font * f * 2) / 2), wrapW: clampW(d.ww * f) }
+        if (N) p.y = Math.round(d.ty + d.h0 - d.h0 * f)
+        patchBlock(d.id, { y: d.ty, bottom: false, ...p })
+      }
+      else if (S) patchBlock(d.id, { y: d.ty, bottom: false, lineH: clampL(d.lineH + dy / d.n) })
+      else if (N) { const nl = clampL(d.lineH - dy / d.n); patchBlock(d.id, { lineH: nl, bottom: false, y: Math.round(d.ty + d.h0 - nl * d.n) }) }
+    }
+    else if (d.kind === 'pan') setView({ ...d.v, x: d.v.x + mx - d.mx, y: d.v.y + my - d.my })
+    else setBlocks((bs) => bs.map((b) => b.id === d.id ? { ...b, bottom: false, x: Math.round(d.bx + (mx - d.mx) / d.s), y: Math.round(d.ty + (my - d.my) / d.s) } : b))
+  }
+  const onUp = () => { dragRef.current = null; setDrag(false) }
+  // resize handles on the selected block: right edge = wrap width, corner = scale the whole block
+  const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+  const startResize = (handle) => (e) => {
+    e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)
+    const l = layoutRef.current.find((x) => x.b.id === sel); if (!l) return
+    const [mx, my] = pos(e)
+    dragRef.current = { kind: 'resize', handle, id: sel, mx, my, bx: l.b.x, ty: l.ty, s: l.s, ww: Math.ceil(l.w) + 1, // start from the visible width so the edge follows the cursor
+      w0: Math.max(20, l.w), h0: Math.max(10, l.h), n: Math.max(1, l.rows.length), font: l.font, lineH: l.lineH }
+    setDrag(true)
+  }
+
+  // blocks
+  const patchBlock = (id, p) => setBlocks((bs) => bs.map((b) => b.id === id ? { ...b, ...p } : b))
+  const addBlock = () => { const id = nid(); setBlocks((bs) => [...bs, newBlock(id, 6, true)]); setSel(id) }
+  const removeBlock = (id) => {
+    if (blocks.length < 2) return
+    const rest = blocks.filter((b) => b.id !== id)
+    setBlocks(rest); setLines((ls) => ls.map((l) => l.block === id ? { ...l, block: rest[0].id } : l)); setSel(rest[0].id)
+  }
+  const snap = (id, where) => {
+    const l = layout.find((x) => x.b.id === id); if (!l) return
+    patchBlock(id, where === 'bottom' ? { y: 6, bottom: true } : { y: 5, bottom: false })
+  }
+  const splitBefore = (idx) => {
+    const cur = lines[idx].block, id = nid()
+    setBlocks((bs) => [...bs, newBlock(id, 6, true)])
+    setLines((ls) => ls.map((l, i) => i >= idx && l.block === cur ? { ...l, block: id } : l)); setSel(id)
+  }
+
+  // lines
+  const pasteLog = (text) => { setRaw(text); setLines(parseChatlog(text).map((l) => ({ ...l, block: blocks[0].id }))) }
+  const setBlockText = (bid, text) => setLines((ls) => {
+    const old = ls.filter((l) => l.block === bid)
+    const fresh = parseChatlog(text).map((l, j) => (old[j] && old[j].text === l.text && old[j].bang === l.bang) ? old[j] : { ...l, block: bid })
+    const first = ls.findIndex((l) => l.block === bid)
+    const rest = ls.filter((l) => l.block !== bid)
+    const at = first < 0 ? rest.length : ls.slice(0, first).filter((l) => l.block !== bid).length
+    return [...rest.slice(0, at), ...fresh, ...rest.slice(at)]
+  })
+  const patchLine = (id, p) => setLines((ls) => ls.map((l) => l.id === id ? { ...l, ...p } : l))
+  const editText = (l, text) => patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
+  const move = (i, d) => setLines((ls) => { const a = [...ls], j = i + d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
+  const selRef = useRef(null)
+  const wrapSel = (open, close) => {
+    const s = selRef.current; if (!s || s.start === s.end) { setStatus('Select some text in a line first'); return }
+    const l = lines.find((x) => x.id === s.id); if (!l) return
+    patchLine(l.id, { text: l.text.slice(0, s.start) + open + l.text.slice(s.start, s.end) + close + l.text.slice(s.end) })
+    selRef.current = null
+  }
+
+  // export / project
+  const toBlob = () => new Promise((r) => canvasRef.current.toBlob(r, 'image/png'))
+  const download = async () => {
+    const b = await toBlob(); const a = document.createElement('a')
+    a.href = URL.createObjectURL(b); a.download = `chatlog-${outW}x${outH}.png`; a.click(); URL.revokeObjectURL(a.href)
+    setStatus(`Saved PNG at ${outW} × ${outH}`)
+  }
+  const copy = async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await toBlob() })]); setStatus('Copied to clipboard') }
+    catch { setStatus('Copy blocked by the browser - use Download instead') }
+  }
+  const saveProject = () => {
+    const data = { v: 1, image: imgSrc, view, outW, outH, lines, blocks, hidden: hiddenArr, settings: { colors, font, lineH, outline, shadow, wrapW } }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); a.download = 'chatlog-project.json'; a.click()
+  }
+  const loadProject = (file) => {
+    if (!file) return
+    file.text().then((t) => {
+      try {
+        const d = JSON.parse(t), s = d.settings && typeof d.settings === 'object' ? d.settings : {}
+        // validate everything first, so a bad file can never leave the app half-loaded or blank
+        const num = (v) => typeof v === 'number' && Number.isFinite(v)
+        const ok = d && num(d.outW) && num(d.outH) && d.outW >= 50 && d.outH >= 50 && d.outW <= 6000 && d.outH <= 6000 &&
+          Array.isArray(d.lines) && d.lines.every((l) => l && typeof l.text === 'string' && num(l.id) && num(l.block) && typeof l.type === 'string') &&
+          Array.isArray(d.blocks) && d.blocks.length > 0 && d.blocks.every((b) => b && num(b.id) && num(b.x) && num(b.y)) &&
+          (!d.view || (num(d.view.x) && num(d.view.y) && num(d.view.scale) && d.view.scale > 0))
+        if (!ok) throw new Error('bad project')
+        // only embedded images are accepted (no remote URLs)
+        if (d.image && !(typeof d.image === 'string' && d.image.startsWith('data:image/'))) throw new Error('bad image')
+        const blockIds = new Set(d.blocks.map((b) => b.id))
+        const lines2 = d.lines.map((l) => (blockIds.has(l.block) ? l : { ...l, block: d.blocks[0].id }))
+        const colors2 = { ...DEFAULT_COLORS }
+        if (s.colors && typeof s.colors === 'object') for (const k of Object.keys(DEFAULT_COLORS)) if (/^#[0-9a-fA-F]{6}$/.test(s.colors[k])) colors2[k] = s.colors[k]
+        bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
+        setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks); setSel(null)
+        setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
+        setColors(colors2); setFont(num(s.font) ? s.font : 12); setLineH(num(s.lineH) ? s.lineH : 15); setOutline(num(s.outline) ? s.outline : 2.5)
+        setShadow(s.shadow ?? true); setWrapW(num(s.wrapW) ? s.wrapW : 0)
+        if (d.image) setImage(d.image, () => setView(d.view || { x: 0, y: 0, scale: 1 }))
+        setStatus('Project loaded')
+      } catch { setStatus('Could not read that project file') }
+    })
+  }
+
+  const num = (set, min = 1) => (e) => set(Math.max(min, parseInt(e.target.value) || min))
+  const selL = layout.find((l) => l.b.id === sel)
+  const Z = fitMode ? Math.min(4, Math.max(0.1, Math.min((avail.w - 48) / outW, (avail.h - 24) / outH))) : zoom
+  const zoomBy = (f) => { setZoom(Math.min(4, Math.max(0.1, Math.round(Z * f * 100) / 100))); setFitMode(false) }
+  const zoomByRef = useRef(zoomBy); zoomByRef.current = zoomBy
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand"><span className="logo">RP</span><div><b>Chatlog Editor</b><small>Roleplay screenshots, done in seconds</small></div></div>
+        <div className="actions">
+          <button className="btn ghost" onClick={saveProject}>Save project</button>
+          <label className="btn ghost">Open project<input type="file" accept=".json" hidden onChange={(e) => { loadProject(e.target.files[0]); e.target.value = '' }} /></label>
+          <span className="sep" />
+          <button className="btn" onClick={copy}>Copy image</button>
+          <button className="btn primary" onClick={download}>Download PNG</button>
+        </div>
+      </header>
+
+      <div className="main">
+        <div ref={stageRef} className={'stage' + (over ? ' over' : '')}
+          onPointerDown={(e) => { if (!e.target.closest('canvas, .selbox, .empty, .stagebar, .toast')) setSel(null) }}
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); loadFile(e.dataTransfer.files[0]) }}>
+          <div className="stagebar">
+            <span className="dim">{outW} × {outH} px</span>
+            <span className="grow" />
+            <span className="dim">Chat size</span>
+            <input className="sizeslider" type="range" min="0.3" max="1.5" step="0.05" value={chatSize} title="Make the whole chat smaller or bigger (line breaks stay the same)"
+              onChange={(e) => setSizes({ ...sizes, [sizeKey]: +e.target.value })} />
+            <span className="dim val">{Math.round(chatSize * 100)}%</span>
+            <button className="link" onClick={() => setSizes({ ...sizes, [sizeKey]: 1 })}>Reset</button>
+            <span className="sep" />
+            <span className="dim">Preview</span>
+            <div className="seg">
+              <button onClick={() => zoomBy(1 / 1.25)} title="Zoom out the preview">−</button>
+              <button className="pct" onClick={() => { setZoom(1); setFitMode(false) }} title="Click for 100%">{Math.round(Z * 100)}%</button>
+              <button onClick={() => zoomBy(1.25)} title="Zoom in the preview">+</button>
+              <button className={fitMode ? 'on' : ''} onClick={() => setFitMode(true)} title="Fit the whole screenshot in the window">Fit</button>
+            </div>
+          </div>
+          <div className="canvaswrap" ref={wrapRef}>
+            <div style={{ position: 'relative', width: outW * Z, height: outH * Z }}>
+              <canvas ref={canvasRef} width={outW} height={outH} style={{ width: outW * Z, height: outH * Z }}
+                className={drag ? 'drag' : ''}
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
+              {selL && selL.rows.length > 0 && (
+                <div className="selbox" style={{ left: (selL.sx - 1) * Z, top: (selL.sy - 1) * Z, width: (selL.sw + 2) * Z, height: (selL.sh + 2) * Z }}>
+                  {HANDLES.map((h) => (
+                    <div key={h} className={'handle h-' + h}
+                      title={h.length === 2 ? 'Drag to scale the block' : (h === 'n' || h === 's') ? 'Drag to change line spacing' : 'Drag to change the width'}
+                      onPointerDown={startResize(h)} onPointerMove={onMove} onPointerUp={onUp} />
+                  ))}
+                </div>
+              )}
+              {!img && (
+                <div className="empty">
+                  <div className="emptyicon">+</div>
+                  <h2>Drop a screenshot here</h2>
+                  <p>PNG, JPG or WebP. Everything stays on your computer.</p>
+                  <label className="btn primary">Choose image<input type="file" accept="image/*" hidden onChange={(e) => loadFile(e.target.files[0])} /></label>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="hint center">Scroll on the dark area to zoom the view · scroll on the picture to zoom inside the frame · drag text to move it</div>
+          {status && <div className="toast">{status}</div>}
+        </div>
+
+        <aside className="side">
+          <nav className="tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</nav>
+          <div className="tabbody">
+
+            {tab === 'image' && (<>
+              <section className="card">
+                <h3>Screenshot</h3>
+                <label className="btn wide">{img ? 'Replace image' : 'Choose image'}<input type="file" accept="image/*" hidden onChange={(e) => loadFile(e.target.files[0])} /></label>
+                <p className="hint">Or drop a file anywhere on the preview.</p>
+              </section>
+              <section className="card">
+                <h3>Output size</h3>
+                <div className="grid2">
+                  <label className="fld">Width<input type="number" value={outW} onChange={num((w) => setSize(w, outH))} /></label>
+                  <label className="fld">Height<input type="number" value={outH} onChange={num((h) => setSize(outW, h))} /></label>
+                </div>
+                <div className="chips">
+                  <button className={'chip' + (preset === '460' ? ' on' : '')} onClick={() => setSize(460, img ? Math.round(460 * img.height / img.width) : outH, '460')}>460 wide</button>
+                  <button className={'chip' + (preset === '800' ? ' on' : '')} onClick={() => setSize(800, 600, '800')}>800 × 600</button>
+                  <button className={'chip' + (preset === '600' ? ' on' : '')} onClick={() => setSize(600, 720, '600')}>600 × 720</button>
+                </div>
+                <button className="btn wide" onClick={() => img && fit(img, outW, outH)} disabled={!img}>Re-fit image to frame</button>
+                <p className="hint">Exported at exactly this size, 1:1.</p>
+              </section>
+            </>)}
+
+            {tab === 'chat' && (<>
+              <section className="card">
+                <div className="cardhead"><h3>Chatlog</h3>
+                  <span className="grow" />
+                  <button className="link" onClick={() => pasteLog(SAMPLE)}>Try a sample</button>
+                  <button className="link" onClick={() => pasteLog('')}>Clear</button></div>
+                <textarea className="paste" value={raw} onChange={(e) => pasteLog(e.target.value)} spellCheck={false}
+                  placeholder="Paste your chatlog here. Timestamps are removed, lines are coloured, and out-of-character lines are filtered automatically." />
+                <div className="stat"><b>{lines.length - filtered}</b> in-character lines{filtered > 0 && <> · <b>{filtered}</b> other filtered</>}</div>
+                <label className="switch"><input type="checkbox" checked={icOnly} onChange={(e) => setIcOnly(e.target.checked)} />
+                  <span>Only use in-character lines</span></label>
+              </section>
+
+              {names.length > 0 && (
+                <section className="card">
+                  <h3>Characters</h3>
+                  <div className="chips">
+                    {names.map((n) => (
+                      <button key={n} className={'chip toggle' + (hidden.has(n) ? '' : ' on')}
+                        onClick={() => setHiddenArr(hidden.has(n) ? hiddenArr.filter((x) => x !== n) : [...hiddenArr, n])}>{n}</button>
+                    ))}
+                  </div>
+                  <p className="hint">Click a name to hide or show their lines.</p>
+                </section>
+              )}
+
+              {lines.length > 0 && (
+                <section className="card">
+                  <h3>Edit lines</h3>
+                  <div className="row tools">
+                    <button className="btn sm" onClick={() => wrapSel('{p}', '{/p}')} style={{ color: colors.emote }}>Emote colour</button>
+                    <button className="btn sm" onClick={() => wrapSel('{s}', '{/s}')} style={{ color: colors.say }}>Speech colour</button>
+                    <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
+                    <button className="btn sm" onClick={() => wrapSel(`{${wrapColor}}`, '{/}')}>Colour selection</button>
+                  </div>
+                  <p className="hint">Select text in a line, then pick a colour.</p>
+                  {named.map((l, i) => (
+                    <div className={'line' + ((l.name && hidden.has(l.name)) || (icOnly && l.type === 'other') ? ' off' : '')} key={l.id}>
+                      <div className="row">
+                        <select value={l.type} onChange={(e) => patchLine(l.id, { type: e.target.value, override: true })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>
+                        <label className="chk"><input type="checkbox" checked={l.bang} onChange={(e) => patchLine(l.id, { bang: e.target.checked })} />[!]</label>
+                        <select value={l.block} onChange={(e) => patchLine(l.id, { block: +e.target.value })}>{blocks.map((b, bi) => <option key={b.id} value={b.id}>Block {bi + 1}</option>)}</select>
+                        <span className="grow" />
+                        <button className="icon" title="Move up" onClick={() => move(i, -1)}>↑</button>
+                        <button className="icon" title="Move down" onClick={() => move(i, 1)}>↓</button>
+                        <button className="icon" title="Delete line" onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))}>✕</button>
+                      </div>
+                      <textarea className="lt" rows={2} value={l.text} spellCheck={false}
+                        onChange={(e) => editText(l, e.target.value)}
+                        onSelect={(e) => { selRef.current = { id: l.id, start: e.target.selectionStart, end: e.target.selectionEnd } }} />
+                      <button className="link" onClick={() => splitBefore(i)}>Start a new block here</button>
+                    </div>
+                  ))}
+                </section>
+              )}
+            </>)}
+
+            {tab === 'blocks' && (<>
+              {blocks.map((b, i) => (
+                <section key={b.id} className={'card block' + (b.id === sel ? ' sel' : '')} onClick={() => setSel(b.id)}>
+                  <div className="cardhead"><h3>Block {i + 1}</h3><span className="grow" />
+                    <button className="btn sm" onClick={() => snap(b.id, 'top')}>Snap top</button>
+                    <button className="btn sm" onClick={() => snap(b.id, 'bottom')}>Snap bottom</button>
+                    <button className="btn sm danger" onClick={() => removeBlock(b.id)} disabled={blocks.length < 2}>Remove</button></div>
+                  <div className="grid2">
+                    <label className="fld">X<input type="number" value={b.x} onChange={(e) => patchBlock(b.id, { x: +e.target.value || 0 })} /></label>
+                    <label className="fld">Y<input type="number" value={Math.round(layout.find((l) => l.b.id === b.id)?.ty ?? b.y)} onChange={(e) => patchBlock(b.id, { y: +e.target.value || 0, bottom: false })} /></label>
+                    <label className="fld">Font size<input type="number" value={b.font || font} onChange={(e) => { const f = Math.max(6, +e.target.value || 6), ol = b.lineH || lineH, of = b.font || font; patchBlock(b.id, { font: f, lineH: Math.max(6, Math.round(ol * f / of)) }) }} /></label>
+                    <label className="fld">Line height<input type="number" disabled={keepSpacing} value={keepSpacing ? Math.round((b.font || font) * 1.25 * 10) / 10 : (b.lineH || lineH)} onChange={(e) => patchBlock(b.id, { lineH: Math.max(6, +e.target.value || 6) })} /></label>
+                    <label className="fld">Wrap width<input type="number" value={b.wrapW || wrapW || designW - 2 * b.x} onChange={(e) => patchBlock(b.id, { wrapW: Math.max(20, +e.target.value || 20) })} /></label>
+                    <div className="fld"><span>&nbsp;</span><button className="btn" onClick={() => patchBlock(b.id, { font: 0, lineH: 0, wrapW: 0 })}>Reset size</button></div>
+                  </div>
+                  <label className="switch"><input type="checkbox" checked={b.gradient} onChange={(e) => patchBlock(b.id, { gradient: e.target.checked })} /><span>Dark gradient behind text</span></label>
+                  {b.gradient && <div className="row"><span className="dim">Strength</span><input type="range" min="0" max="1" step="0.05" value={b.opacity} onChange={(e) => patchBlock(b.id, { opacity: +e.target.value })} /><span className="val">{Math.round(b.opacity * 100)}%</span></div>}
+                  <h4>Text</h4>
+                  <BlockText block={b} lines={lines.filter((l) => l.block === b.id)} onCommit={setBlockText} />
+                </section>
+              ))}
+              <button className="btn wide" onClick={addBlock}>+ Add text block</button>
+              <p className="hint">Tip: in the Chatlog tab, "Start a new block here" splits the text for you.</p>
+            </>)}
+
+            {tab === 'style' && (<>
+              <section className="card">
+                <h3>Text</h3>
+                <div className="row"><span className="lbl">Font size</span><input type="range" min="8" max="40" value={font} onChange={(e) => setFont(+e.target.value)} /><span className="val">{font}</span></div>
+                <div className="row"><span className="lbl">Line height</span><input type="range" min="8" max="30" disabled={keepSpacing} value={lineH} onChange={(e) => setLineH(+e.target.value)} /><span className="val">{lineH}</span></div>
+                <div className="row"><span className="lbl">*Stars*</span>
+                  <select value={starStyle} onChange={(e) => setStarStyle(e.target.value)} title="What text between *stars* in a line looks like">
+                    <option value="emote">Emote colour (like the game)</option>
+                    <option value="italic">Italic</option>
+                  </select></div>
+                <label className="switch"><input type="checkbox" checked={guessMix} onChange={(e) => setGuessMix(e.target.checked)} /><span>Guess emote / speech mixes when the log has no stars</span></label>
+                <label className="switch"><input type="checkbox" checked={autoFit} onChange={(e) => setAutoFit(e.target.checked)} /><span>Fit chat to picture size (same line breaks at any size)</span></label>
+                <label className="switch"><input type="checkbox" checked={keepSpacing} onChange={(e) => setKeepSpacing(e.target.checked)} /><span>Keep native GTA:W spacing (line height 1.25 × font)</span></label>
+                <div className="row"><span className="lbl">Outline</span><input type="range" min="0" max="6" step="0.1" value={outline} onChange={(e) => setOutline(+e.target.value)} /><span className="val">{outline}</span></div>
+                <label className="switch"><input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} /><span>Soft drop shadow</span></label>
+                <div className="row"><span className="lbl">Wrap width</span><input type="number" value={wrapW || designW - 20} onChange={(e) => setWrapW(Math.max(20, +e.target.value || 0))} /><button className="btn sm" onClick={() => setWrapW(0)}>Auto</button></div>
+              </section>
+              <section className="card">
+                <div className="cardhead"><h3>Colours</h3><span className="grow" /><button className="link" onClick={() => setColors(DEFAULT_COLORS)}>Reset</button></div>
+                <div className="swatches">
+                  {Object.keys(COLOR_LABELS).map((k) => (
+                    <label className="sw" key={k}>
+                      <input type="color" value={colors[k]} onChange={(e) => setColors({ ...colors, [k]: e.target.value.toUpperCase() })} />
+                      <span>{COLOR_LABELS[k]}<small>{colors[k]}</small></span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            </>)}
+
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}

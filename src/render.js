@@ -1,0 +1,182 @@
+const fontStr = (size, italic) => `${italic ? 'italic ' : ''}bold ${size}px Arial, Verdana, sans-serif`
+
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// The game's chatlog drops the * characters, so when a line has none we GUESS where the emote/speech switches:
+//  - speech line: a sentence that starts with the speaker's own name ("... shit. Ioannis heaves a sigh.") is the emote
+//  - emote line: a trailing run of ALL CAPS words ("... takes out his gun FUCK YOU!") is the speech
+// Returns the character index where the colour flips, or -1. Real stars in the line always win over guessing.
+function guessSplit(line) {
+  const s = line.text
+  if (s.replace(/^\*\s/, '').includes('*')) return -1
+  if (line.type === 'emote') {
+    const words = [...s.matchAll(/\S+/g)]
+    const isCaps = (w) => /[A-Z]/.test(w) && !/[a-z(){}[\]]/.test(w)
+    let k = words.length
+    while (k > 0 && isCaps(words[k - 1][0])) k--
+    const run = words.length - k
+    if (run === 0 || k < 4) return -1
+    const last = words[words.length - 1][0]
+    if (run === 1 && !(last.replace(/[^A-Za-z]/g, '').length >= 4 && /[!?]$/.test(last))) return -1
+    return words[k].index
+  }
+  if (['say', 'low', 'lower'].includes(line.type) && line.name) {
+    const colon = s.indexOf(':')
+    if (colon < 0) return -1
+    const alts = [line.name, ...line.name.split(/\s+/).filter((p) => p.length > 2)]
+    const re = new RegExp('[.!?…]["\')\\]]*\\s+(' + alts.map(esc).join('|') + ')\\b', 'g')
+    re.lastIndex = colon + 1
+    const m = re.exec(s)
+    return m ? m.index + m[0].length - m[1].length : -1
+  }
+  return -1
+}
+
+// Line -> styled segments: handles [!], {p}..{/p}, {s}..{/s}, {#hex}..{/} and *stars*.
+// Stars work like in the game (starStyle 'emote'):
+//   speech line:  Fuck this shit. *Ioannis sighs.*   -> the starred part turns into emote colour
+//   emote line:   * Ioannis takes out his gun* FUCK YOU!  -> after the closing star it is speech (white)
+// The star characters themselves are not drawn. With starStyle 'italic', *text* is italic instead.
+export function tokenize(line, colors, starStyle = 'emote', guess = true) {
+  const base = colors[line.type] || colors.other
+  const isEmote = line.type === 'emote'
+  const flip = isEmote ? colors.say : colors.emote
+  const segs = []
+  if (line.bang) segs.push({ text: '[!] ', color: colors.bang, italic: false })
+  const s = line.text
+  const stack = [base]
+  let italic = false, flipped = false, buf = ''
+  const cur = () => (stack.length > 1 ? stack[stack.length - 1] : flipped ? flip : base)
+  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic }); buf = '' } }
+  const flipAt = starStyle === 'emote' && guess ? guessSplit(line) : -1
+  for (let i = 0; i < s.length;) {
+    if (i === flipAt) { flush(); flipped = true }
+    const rest = s.slice(i)
+    let m
+    if (rest.startsWith('{s}')) { flush(); stack.push(colors.say); i += 3; continue }
+    if (rest.startsWith('{/s}')) { flush(); if (stack.length > 1) stack.pop(); i += 4; continue }
+    if (rest.startsWith('{p}')) { flush(); stack.push(colors.emote); i += 3; continue }
+    if (rest.startsWith('{/p}')) { flush(); if (stack.length > 1) stack.pop(); i += 4; continue }
+    if ((m = rest.match(/^\{(#[0-9a-fA-F]{6})\}/))) { flush(); stack.push(m[1]); i += m[0].length; continue }
+    if (rest.startsWith('{/}')) { flush(); if (stack.length > 1) stack.pop(); i += 3; continue }
+    if (s[i] === '*') {
+      if (i === 0 && s[1] === ' ') { buf += '*'; i++; continue } // emote marker stays literal
+      const left = i > 0 && s[i - 1] !== ' '                                   // star touches the word before it
+      const right = i + 1 < s.length && s[i + 1] !== ' ' && s[i + 1] !== '*'   // star touches the word after it
+      const later = s.indexOf('*', i + 1) > 0
+      if (starStyle === 'italic') {
+        if (italic) { flush(); italic = false; i++; continue }
+        if (right && later) { flush(); italic = true; i++; continue }
+      } else {
+        if (italic && left) { flush(); italic = false; i++; continue }
+        if (isEmote) {
+          if (!flipped && left) { flush(); flipped = true; i++; continue }            // "gun* SPEECH"
+          if (flipped && !left && right) { flush(); flipped = false; i++; continue }  // "SPEECH *emote again*"
+          if (!flipped && right && later) { flush(); italic = true; i++; continue }   // *emphasis* inside an emote
+        } else {
+          if (!flipped && !left && right && later) { flush(); flipped = true; i++; continue } // "*emote*" inside speech
+          if (flipped && left) { flush(); flipped = false; i++; continue }
+        }
+      }
+    }
+    buf += s[i]; i++
+  }
+  flush()
+  return segs
+}
+
+export function wrapSegments(ctx, segs, maxW, size) {
+  const words = []
+  for (const sg of segs) {
+    ctx.font = fontStr(size, sg.italic)
+    for (const p of sg.text.split(/(\s+)/)) if (p !== '') words.push({ ...sg, text: p, w: ctx.measureText(p).width })
+  }
+  const rows = []
+  let cur = [], w = 0
+  const trim = () => { while (cur.length && /^\s+$/.test(cur[cur.length - 1].text)) { w -= cur[cur.length - 1].w; cur.pop() } }
+  for (const wd of words) {
+    const sp = /^\s+$/.test(wd.text)
+    if (w + wd.w > maxW && cur.length && !sp) { trim(); rows.push({ words: cur, w }); cur = []; w = 0 }
+    if (sp && !cur.length) continue
+    cur.push(wd); w += wd.w
+  }
+  trim()
+  if (cur.length) rows.push({ words: cur, w })
+  return rows
+}
+
+// st: { lines, blocks, hidden, icOnly, keepSpacing, colors, font, lineH, outW, outH, scale, designW, wrapW }
+// Layout is computed in "native" chat units (12px font, wrap at designW - margins) and drawn scaled by st.scale,
+// so the line breaks are identical whatever size the picture is.
+export function layoutBlocks(ctx, st) {
+  const s = st.scale
+  return st.blocks.map((b) => {
+    const font = b.font || st.font
+    const lineH = st.keepSpacing ? font * 1.25 : (b.lineH || st.lineH)
+    const maxW = b.wrapW || st.wrapW || st.designW - 2 * b.x
+    const rows = []
+    for (const l of st.lines) {
+      if (l.block !== b.id) continue
+      if (l.name && st.hidden.has(l.name)) continue
+      if (st.icOnly && l.type === 'other') continue
+      rows.push(...wrapSegments(ctx, tokenize(l, st.colors, st.starStyle, st.guessMix), maxW, font))
+    }
+    const w = Math.max(0, ...rows.map((x) => x.w)), h = rows.length * lineH
+    const ty = b.bottom ? st.outH / s - h - b.y : b.y
+    return { b, rows, w, h, font, lineH, ty, s, sx: b.x * s, sy: ty * s, sw: w * s, sh: h * s }
+  })
+}
+
+export function draw(ctx, st, layout) {
+  const { outW, outH, img, view, outline, shadow } = st
+  const s = st.scale
+  ctx.save()
+  ctx.fillStyle = '#222'
+  ctx.fillRect(0, 0, outW, outH)
+  if (img) {
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, view.x, view.y, img.width * view.scale, img.height * view.scale)
+  }
+  // gradients under text (picture pixels)
+  for (const { b, rows, sy, sh } of layout) {
+    if (!b.gradient || !rows.length) continue
+    const y0 = sy - 6 * s, y1 = sy + sh + 6 * s
+    const top = sy + sh / 2 < outH / 2
+    const g = ctx.createLinearGradient(0, y0, 0, y1)
+    g.addColorStop(0, `rgba(0,0,0,${top ? b.opacity : 0})`)
+    g.addColorStop(1, `rgba(0,0,0,${top ? 0 : b.opacity})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, y0, outW, y1 - y0)
+  }
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.miterLimit = 2
+  ctx.lineWidth = outline
+  ctx.scale(s, s)
+  for (const { b, rows, font, lineH, ty } of layout) {
+    rows.forEach((row, i) => {
+      const y = ty + i * lineH + font
+      let x = b.x
+      for (const wd of row.words) {
+        ctx.font = fontStr(font, wd.italic)
+        if (outline > 0) {
+          ctx.save()
+          if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s; ctx.shadowOffsetY = s; ctx.shadowBlur = 2 * s }
+          ctx.strokeStyle = '#000'
+          ctx.strokeText(wd.text, x, y)
+          ctx.restore()
+        }
+        x += wd.w
+      }
+      x = b.x
+      for (const wd of row.words) {
+        ctx.font = fontStr(font, wd.italic)
+        ctx.fillStyle = wd.color
+        ctx.fillText(wd.text, x, y)
+        x += wd.w
+      }
+    })
+  }
+  ctx.restore()
+}
