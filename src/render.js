@@ -177,29 +177,28 @@ export function draw(ctx, st, layout) {
   ctx.miterLimit = 2
   ctx.lineWidth = outline
   ctx.scale(s, s)
-  for (const { b, rows, font, lineH, ty } of layout) {
-    rows.forEach((row, i) => {
-      const y = ty + i * lineH + font
-      let x = b.x
-      for (const wd of row.words) {
-        ctx.font = fontStr(font, wd.italic)
-        if (outline > 0) {
-          ctx.save()
-          if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s; ctx.shadowOffsetY = s; ctx.shadowBlur = 2 * s }
-          ctx.strokeStyle = '#000'
-          ctx.strokeText(wd.text, x, y)
-          ctx.restore()
+  // Pass 1: every outline/shadow of every row and block. Pass 2: every fill. Doing fills last keeps a row's
+  // outline from painting black over the letters of the row above it (those were the dark patches).
+  for (const pass of ['stroke', 'fill']) {
+    for (const { b, rows, font, lineH, ty } of layout) {
+      rows.forEach((row, i) => {
+        const y = ty + i * lineH + font
+        let x = b.x
+        for (const wd of row.words) {
+          ctx.font = fontStr(font, wd.italic)
+          if (pass === 'stroke') {
+            if (outline > 0) {
+              ctx.save()
+              if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s; ctx.shadowOffsetY = s; ctx.shadowBlur = 2 * s }
+              ctx.strokeStyle = '#000'
+              ctx.strokeText(wd.text, x, y)
+              ctx.restore()
+            }
+          } else { ctx.fillStyle = wd.color; ctx.fillText(wd.text, x, y) }
+          x += wd.w
         }
-        x += wd.w
-      }
-      x = b.x
-      for (const wd of row.words) {
-        ctx.font = fontStr(font, wd.italic)
-        ctx.fillStyle = wd.color
-        ctx.fillText(wd.text, x, y)
-        x += wd.w
-      }
-    })
+      })
+    }
   }
   ctx.restore()
 }
