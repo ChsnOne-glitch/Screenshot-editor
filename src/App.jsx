@@ -601,9 +601,11 @@ export default function App() {
                 })
                 if (!rects.length) return null
                 const f = rects[0], bx = (f.L.sx + f.x0 * f.L.s) * Z, by = (f.L.ty + f.i * f.L.lineH) * f.L.s * Z
+                // menu sits under the whole text block so it never covers the lines (above it only if there is no room below)
+                const belowY = (f.L.sy + f.L.sh) * Z + 16, aboveY = f.L.sy * Z - 50, below = belowY + 40 <= outH * Z || aboveY < 0
                 return (<>
                   {rects.map((q) => <div key={q.i} className="wordhl" style={{ left: (q.L.sx + q.x0 * q.L.s) * Z - 1, top: (q.L.ty + q.i * q.L.lineH) * q.L.s * Z, width: (q.x1 - q.x0) * q.L.s * Z + 2, height: q.L.lineH * q.L.s * Z }} />)}
-                  <div className="wordtool" style={{ left: Math.max(0, bx - 4), top: Math.max(0, by - 40) }} onPointerDown={(e) => e.stopPropagation()}>
+                  <div className="wordtool" style={{ left: Math.max(0, Math.min(bx - 4, outW * Z - 330)), top: below ? belowY : Math.max(0, aboveY) }} onPointerDown={(e) => e.stopPropagation()}>
                     <button className="pill" onClick={() => applyWords('{p}', '{/p}')}><i className="dotc" style={{ background: colors.emote }} />Emote</button>
                     <button className="pill" onClick={() => applyWords('{s}', '{/s}')}><i className="dotc" style={{ background: colors.say }} />Speech</button>
                     <input type="color" value={wrapColor} onChange={(e) => setWrapColor(e.target.value)} title="Custom colour" />
