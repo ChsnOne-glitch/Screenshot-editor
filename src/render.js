@@ -176,6 +176,7 @@ export function draw(ctx, st, layout) {
   ctx.lineJoin = 'round'
   ctx.miterLimit = 2
   ctx.lineWidth = outline
+  const k = ctx.getTransform().a // preview zoom factor already on the context; shadows ignore transforms, so scale them by hand
   ctx.scale(s, s)
   // Pass 1: every outline/shadow of every row and block. Pass 2: every fill. Doing fills last keeps a row's
   // outline from painting black over the letters of the row above it (those were the dark patches).
@@ -189,7 +190,7 @@ export function draw(ctx, st, layout) {
           if (pass === 'stroke') {
             if (outline > 0) {
               ctx.save()
-              if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s; ctx.shadowOffsetY = s; ctx.shadowBlur = 2 * s }
+              if (shadow) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowOffsetX = s * k; ctx.shadowOffsetY = s * k; ctx.shadowBlur = 2 * s * k }
               ctx.strokeStyle = '#000'
               ctx.strokeText(wd.text, x, y)
               ctx.restore()
