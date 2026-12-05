@@ -340,7 +340,16 @@ export default function App() {
     return [...rest.slice(0, at), ...fresh, ...rest.slice(at)]
   })
   const patchLine = (id, p) => setLines((ls) => ls.map((l) => l.id === id ? { ...l, ...p } : l))
-  const editText = (l, text) => patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
+  const editText = (l, text) => {
+    if (/[\r\n]/.test(text)) { // Enter inside a line's box: the rest of the text becomes new lines right after it (same block and type)
+      const parts = text.split(/\r?\n/).slice(0, 50), made = parts.slice(1).map((t) => ({ id: nid(), block: l.block, override: true, bang: false, type: l.type, name: l.name, text: t.trim() }))
+      const first = parts[0]
+      setLines((ls) => ls.flatMap((x) => x.id === l.id ? [{ ...x, ...(x.override ? { text: first } : { text: first, ...detect(first) }) }, ...made] : [x]))
+      if (made.length) setOpenLine(made[made.length - 1].id)
+      return
+    }
+    patchLine(l.id, l.override ? { text } : { text, ...detect(text) })
+  }
   const move = (i, d) => setLines((ls) => { const a = [...ls]; let j = i + d; while (icOnly && a[j] && named[j] && named[j].type === 'other') j += d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
   const [wordMode, setWordMode] = useState(false) // "Colour words": drag across words on the picture to colour them
   const [wsel, setWsel] = useState(null)          // { lid, a, b, t }: selected range inside one line's raw text (t = that text when selected)
@@ -730,7 +739,7 @@ export default function App() {
                       </div>
                       {openLine === l.id && (
                         <div className="lnedit">
-                          <textarea className="lt" rows={2} value={l.text} spellCheck={false}
+                          <textarea className="lt" rows={2} autoFocus value={l.text} spellCheck={false}
                             onChange={(e) => editText(l, e.target.value)}
                             onSelect={(e) => { selRef.current = { id: l.id, start: e.target.selectionStart, end: e.target.selectionEnd } }} />
                           <div className="tool">
