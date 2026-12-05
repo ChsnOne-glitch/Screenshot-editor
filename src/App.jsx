@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react'
-import { parseChatlog, detect, withNames, DEFAULT_COLORS, nid, bumpIds } from './parser.js'
+import { parseChatlog, detect, withNames, DEFAULT_COLORS, OLD_DEFAULTS, nid, bumpIds } from './parser.js'
 import { draw, layoutBlocks } from './render.js'
 
 const SAMPLE = `[15:04:20] Spiros Xaralampidis says: Had something to take care of, y'know. My bad for being late.
@@ -12,8 +12,8 @@ const SAMPLE = `[15:04:20] Spiros Xaralampidis says: Had something to take care 
 [15:04:41] [INFO] Your player ID is 193.
 [15:04:44] Ariadne Xaralampidis says [lower]: *It is done.*`
 
-const COLOR_LABELS = { say: 'Says', low: 'Says [low]', lower: 'Says [lower]', emote: 'Emote / do', money: 'Payments', phone: 'Phone (other end)', whisper: 'Whisper', whispercar: 'Whisper (car)', radio: 'Radio', call: 'Call messages', bang: '[!] tag', other: 'Other' }
-const TYPES = ['say', 'low', 'lower', 'emote', 'money', 'phone', 'call', 'whisper', 'whispercar', 'radio', 'other']
+const COLOR_LABELS = { say: 'Says', low: 'Says [low]', lower: 'Says [lower]', emote: 'Emote / do', money: 'Payments', phone: 'Phone (other end)', whisper: 'Whisper', whispercar: 'Whisper (car)', radio: 'Radio / intercom', call: 'Call messages', good: 'Success lines', bad: 'Errors and admin', warn: 'Warnings and GPS', orange: 'Transactions', ads: 'Ads and news', mic: 'Microphone', bang: '[!] tag', other: 'Other' }
+const TYPES = ['say', 'low', 'lower', 'emote', 'money', 'phone', 'call', 'whisper', 'whispercar', 'radio', 'good', 'bad', 'warn', 'orange', 'ads', 'mic', 'other']
 const TABS = [['image', 'Image'], ['chat', 'Chatlog'], ['blocks', 'Blocks'], ['style', 'Style']]
 const KEY = 'rp-chatlog-editor-v1'
 const mctx = document.createElement('canvas').getContext('2d')
@@ -56,6 +56,8 @@ const cleanLook = (s) => {
   if (s.colors && typeof s.colors === 'object') { o.colors = {}; for (const k of Object.keys(DEFAULT_COLORS)) if (HEX.test(s.colors[k])) o.colors[k] = s.colors[k] }
   return o
 }
+// a colour saved in this browser that still equals an old default becomes the new default (colours you changed yourself stay)
+const freshColors = (c) => { const o = { ...(c || {}) }; for (const k of Object.keys(OLD_DEFAULTS)) if (typeof o[k] === 'string' && o[k].toUpperCase() === OLD_DEFAULTS[k]) delete o[k]; return o }
 const loadLooks = () => {
   try { const a = JSON.parse(localStorage.getItem(LOOKS_KEY)); return Array.isArray(a) ? a.filter((l) => l && typeof l.name === 'string').slice(0, 12).map((l) => ({ name: l.name.slice(0, 30), s: cleanLook(l.s) })) : [] } catch { return [] }
 }
@@ -81,7 +83,7 @@ export default function App() {
   const [blocks, setBlocks] = useState([newBlock(0, 5)])
   const [sel, setSel] = useState(0)
   const [hiddenArr, setHiddenArr] = useState([])
-  const [colors, setColors] = useState({ ...DEFAULT_COLORS, ...(saved.colors || {}) })
+  const [colors, setColors] = useState({ ...DEFAULT_COLORS, ...freshColors(saved.colors) })
   const [font, setFont] = useState(clampN(saved.font, 6, 60, 12))
   const [lineH, setLineH] = useState(clampN(saved.lineH, 6, 80, 15))
   const [sizes, setSizes] = useState(saved.sizes || {}) // chat size multiplier remembered per size preset
@@ -469,7 +471,7 @@ export default function App() {
     if (c.guessMix !== undefined) setGuessMix(c.guessMix)
     if (c.starStyle !== undefined) setStarStyle(c.starStyle)
     if (c.wrapW !== undefined) setWrapW(c.wrapW)
-    if (c.colors) setColors({ ...DEFAULT_COLORS, ...c.colors })
+    if (c.colors) setColors({ ...DEFAULT_COLORS, ...freshColors(c.colors) })
     setStatus('Look applied')
   }
   const saveLook = () => {
