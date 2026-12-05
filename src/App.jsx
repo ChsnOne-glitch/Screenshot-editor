@@ -329,6 +329,16 @@ export default function App() {
   const move = (i, d) => setLines((ls) => { const a = [...ls]; let j = i + d; while (icOnly && a[j] && named[j] && named[j].type === 'other') j += d; if (j < 0 || j >= a.length) return ls;[a[i], a[j]] = [a[j], a[i]]; return a })
   const [wordMode, setWordMode] = useState(false) // "Colour words": drag across words on the picture to colour them
   const [wsel, setWsel] = useState(null)          // { lid, a, b, t }: selected range inside one line's raw text (t = that text when selected)
+  // Re-colour text[a..b]: the old colour tags on those words are removed first, so choosing another colour REPLACES the old one
+  // (colour tags are {p} {s} {#hex} closed by {/p} {/s} {/}; blur {b} is separate and untouched).
+  const recolor = (text, a, b, open) => {
+    const COL = /\{(p|s|#[0-9a-fA-F]{6})\}|\{\/(?:p|s)?\}/g
+    const stackAt = (n) => { const st = []; for (const m of text.slice(0, n).matchAll(COL)) { if (m[1]) st.push(m[0]); else st.pop() } return st }
+    const inner = text.slice(a, b).replace(COL, '')
+    let t = text.slice(0, a) + '{/}'.repeat(stackAt(a).length) + (open ? open + inner + '{/}' : inner) + stackAt(b).join('') + text.slice(b)
+    for (let p = ''; p !== t;) { p = t; t = t.replace(/\{(?:p|s|#[0-9a-fA-F]{6})\}\{\/(?:p|s)?\}/g, '') } // drop empty pairs
+    return t
+  }
   const lineTextRef = useRef({}); lineTextRef.current = Object.fromEntries(lines.map((l) => [l.id, l.text]))
   useEffect(() => { if (wsel && lineTextRef.current[wsel.lid] !== wsel.t) setWsel(null) }, [lines]) // text edited, undone or reloaded: drop the old selection
   // take the blur off the selected words only: close any open {b} before the selection, drop the {b} tags inside it, reopen after it
@@ -346,14 +356,14 @@ export default function App() {
     if (!wsel) return
     const l = lines.find((x) => x.id === wsel.lid); if (!l) return
     if (l.text !== wsel.t) { setWsel(null); setStatus('The text changed. Select the words again.'); return } // never splice at stale positions
-    patchLine(l.id, { text: l.text.slice(0, wsel.a) + open + l.text.slice(wsel.a, wsel.b) + close + l.text.slice(wsel.b) })
+    patchLine(l.id, { text: open === '{b}' ? l.text.slice(0, wsel.a) + open + l.text.slice(wsel.a, wsel.b) + close + l.text.slice(wsel.b) : recolor(l.text, wsel.a, wsel.b, open) })
     setWsel(null)
   }
   const selRef = useRef(null)
   const wrapSel = (open, close) => {
     const s = selRef.current; if (!s || s.start === s.end) { setStatus('Select some text in a line first'); return }
     const l = lines.find((x) => x.id === s.id); if (!l) return
-    patchLine(l.id, { text: l.text.slice(0, s.start) + open + l.text.slice(s.start, s.end) + close + l.text.slice(s.end) })
+    patchLine(l.id, { text: open === '{b}' ? l.text.slice(0, s.start) + open + l.text.slice(s.start, s.end) + close + l.text.slice(s.end) : recolor(l.text, s.start, s.end, open) })
     selRef.current = null
   }
 
