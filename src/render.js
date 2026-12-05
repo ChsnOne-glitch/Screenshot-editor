@@ -186,6 +186,12 @@ export function draw(ctx, st, layout) {
     ctx.fillStyle = g
     ctx.fillRect(0, y0, outW, y1 - y0)
   }
+  // optional solid black bar behind a block (hides the picture under the chat)
+  for (const { b, rows, sy, sh } of layout) {
+    if (!b.solid || !rows.length) continue
+    ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
+    ctx.fillRect(0, sy - 4 * s, outW, sh + 8 * s)
+  }
   ctx.textBaseline = 'alphabetic'
   ctx.lineJoin = 'round'
   ctx.miterLimit = 2
