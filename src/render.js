@@ -151,7 +151,7 @@ export function layoutBlocks(ctx, st) {
   return st.blocks.map((b) => {
     const font = b.font || st.font
     const lineH = st.keepSpacing ? font * 1.25 : (b.lineH || st.lineH)
-    const maxW = b.wrapW || st.wrapW || st.designW - 20 // fixed, so moving a block never re-wraps its text
+    const maxW = b.wrapW || st.wrapW || Math.max(40, st.designW - b.x - 10) // auto: wraps only where the text would leave the picture (10px margin on the right)
     const rows = []
     for (const l of st.lines) {
       if (l.block !== b.id) continue
