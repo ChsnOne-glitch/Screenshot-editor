@@ -227,7 +227,13 @@ export default function App() {
 
   // blocks
   const patchBlock = (id, p) => setBlocks((bs) => bs.map((b) => b.id === id ? { ...b, ...p } : b))
-  const addBlock = () => { const id = nid(); setBlocks((bs) => [...bs, newBlock(id, 6, true)]); setSel(id) }
+  // a new block starts with the same size settings as box 1 (width, font, line height, margin, gradient)
+  const likeFirst = (bs, id) => {
+    const f = bs[0] || {}, n = newBlock(id, 6, true)
+    for (const k of ['x', 'wrapW', 'font', 'lineH', 'gradient', 'opacity']) if (f[k] !== undefined) n[k] = f[k]
+    return n
+  }
+  const addBlock = () => { const id = nid(); setBlocks((bs) => [...bs, likeFirst(bs, id)]); setSel(id) }
   const removeBlock = (id) => {
     if (blocks.length < 2) return
     const rest = blocks.filter((b) => b.id !== id)
@@ -239,7 +245,7 @@ export default function App() {
   }
   const splitBefore = (idx) => {
     const cur = lines[idx].block, id = nid()
-    setBlocks((bs) => [...bs, newBlock(id, 6, true)])
+    setBlocks((bs) => [...bs, likeFirst(bs, id)])
     setLines((ls) => ls.map((l, i) => i >= idx && l.block === cur ? { ...l, block: id } : l)); setSel(id)
   }
 
