@@ -189,10 +189,12 @@ export function draw(ctx, st, layout) {
   // optional solid black bar behind a block (hides the picture under the chat)
   // one black box per line, ending where that line's text ends (like the in-game chat)
   // Rounding 0: one box per line. Rounding above 0: one rounded box around the whole block.
-  for (const { b, rows, w, sx, sy, sw, sh, lineH } of layout) {
+  for (const { b, rows, w, sx, sy, sw, sh, lineH, font: bf } of layout) {
     if (!b.solid || !rows.length) continue
     ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
-    const pad = (b.solidPad ?? 3) * s, rad = Math.min((b.solidR ?? 0) * s, (sh + 2 * pad) / 2, (sw + 2 * pad) / 2)
+    // the outline and glyph edges stick out past the measured text, so 0 padding still covers all the ink
+    const ink = (outline * bf / 12 / 2 + 1) * s
+    const pad = (b.solidPad ?? 3) * s + ink, rad = Math.min((b.solidR ?? 0) * s, (sh + 2 * pad) / 2, (sw + 2 * pad) / 2)
     if (rad > 0 || b.solidJoin) {
       ctx.beginPath()
       if (rad > 0 && ctx.roundRect) ctx.roundRect(sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad, rad)
