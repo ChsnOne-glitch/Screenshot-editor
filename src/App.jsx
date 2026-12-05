@@ -57,7 +57,7 @@ const cleanLook = (s) => {
   return o
 }
 // a colour saved in this browser that still equals an old default becomes the new default (colours you changed yourself stay)
-const freshColors = (c) => { const o = { ...(c || {}) }; for (const k of Object.keys(OLD_DEFAULTS)) if (typeof o[k] === 'string' && o[k].toUpperCase() === OLD_DEFAULTS[k]) delete o[k]; return o }
+const freshColors = (c) => { const o = {}; for (const k of Object.keys(DEFAULT_COLORS)) if (c && typeof c[k] === 'string' && HEX.test(c[k])) o[k] = c[k]; for (const k of Object.keys(OLD_DEFAULTS)) if (typeof o[k] === 'string' && o[k].toUpperCase() === OLD_DEFAULTS[k]) delete o[k]; return o }
 const loadLooks = () => {
   try { const a = JSON.parse(localStorage.getItem(LOOKS_KEY)); return Array.isArray(a) ? a.filter((l) => l && typeof l.name === 'string').slice(0, 12).map((l) => ({ name: l.name.slice(0, 30), s: cleanLook(l.s) })) : [] } catch { return [] }
 }

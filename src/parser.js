@@ -33,6 +33,8 @@ export const bumpIds = (n) => { counter = Math.max(counter, n + 1) }
 
 // Detect type and speaker from a line's text (no timestamp / [!] prefix)
 export function detect(text) {
+  // Long whitespace runs / very long lines made some patterns crawl: match on a collapsed, capped copy
+  text = text.replace(/\s{2,}/g, ' ').slice(0, 1500)
   if (/^\*\s/.test(text)) return { type: 'emote', name: null }
   const ph = text.match(PHONE)
   if (ph) return { type: 'phone', name: ph[1].trim() }
