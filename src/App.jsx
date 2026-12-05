@@ -33,6 +33,7 @@ function BlockText({ block, lines, onCommit }) {
 
 const loadSettings = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } }
 const DESIGN_W = 460 // the chat is laid out as in a 460px-wide screenshot, then scaled to the picture
+const clampN = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d) // keeps imported/stored numbers sane
 const newBlock = (id, y, bottom = false) => ({ id, x: 10, y, bottom, gradient: true, opacity: 0.5 })
 
 export default function App() {
@@ -56,18 +57,18 @@ export default function App() {
   const [sel, setSel] = useState(0)
   const [hiddenArr, setHiddenArr] = useState([])
   const [colors, setColors] = useState({ ...DEFAULT_COLORS, ...(saved.colors || {}) })
-  const [font, setFont] = useState(saved.font || 12)
-  const [lineH, setLineH] = useState(saved.lineH || 15)
+  const [font, setFont] = useState(clampN(saved.font, 6, 60, 12))
+  const [lineH, setLineH] = useState(clampN(saved.lineH, 6, 80, 15))
   const [sizes, setSizes] = useState(saved.sizes || {}) // chat size multiplier remembered per size preset
   const [guessMix, setGuessMix] = useState(saved.guessMix ?? true)
   const [starStyle, setStarStyle] = useState(saved.starStyle || 'emote')
   const [autoFit, setAutoFit] = useState(saved.autoFit ?? true)
   const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
-  const [outline, setOutline] = useState(saved.ov === 3 ? (saved.outline ?? 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
+  const [outline, setOutline] = useState(saved.ov === 3 ? clampN(saved.outline, 0, 5, 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
   const [shadow, setShadow] = useState(saved.shadow ?? true)
-  const [shadowBlur, setShadowBlur] = useState(saved.ov === 3 && typeof saved.shadowBlur === 'number' ? saved.shadowBlur : 0)
+  const [shadowBlur, setShadowBlur] = useState(saved.ov === 3 ? clampN(saved.shadowBlur, 0, 5, 0) : 0)
   const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
-  const [wrapW, setWrapW] = useState(saved.wrapW || 0)
+  const [wrapW, setWrapW] = useState(clampN(saved.wrapW, 0, 6000, 0))
   const [wrapColor, setWrapColor] = useState('#FFD700')
   const [over, setOver] = useState(false)
   const [drag, setDrag] = useState(false)
@@ -288,7 +289,7 @@ export default function App() {
     catch { setStatus('Copy blocked by the browser - use Download instead') }
   }
   const saveProject = () => {
-    const data = { v: 1, image: imgSrc, view, outW, outH, lines, blocks, hidden: hiddenArr, settings: { colors, font, lineH, outline, shadow, wrapW } }
+    const data = { v: 1, image: imgSrc, view, outW, outH, lines, blocks, hidden: hiddenArr, settings: { colors, font, lineH, outline, shadow, shadowBlur, wrapW } }
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); a.download = 'chatlog-project.json'; a.click()
   }
@@ -311,10 +312,10 @@ export default function App() {
         const colors2 = { ...DEFAULT_COLORS }
         if (s.colors && typeof s.colors === 'object') for (const k of Object.keys(DEFAULT_COLORS)) if (/^#[0-9a-fA-F]{6}$/.test(s.colors[k])) colors2[k] = s.colors[k]
         bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
-        setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks); setSel(null)
+        setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks.map((b) => ({ id: b.id, x: clampN(b.x, -2000, 8000, 10), y: clampN(b.y, -2000, 8000, 5), bottom: !!b.bottom, gradient: b.gradient !== false, opacity: clampN(b.opacity, 0, 1, 0.5), font: clampN(b.font, 0, 60, 0), lineH: clampN(b.lineH, 0, 80, 0), wrapW: clampN(b.wrapW, 0, 6000, 0) }))); setSel(null)
         setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
-        setColors(colors2); setFont(num(s.font) ? s.font : 12); setLineH(num(s.lineH) ? s.lineH : 15); setOutline(num(s.outline) ? s.outline : 1.5)
-        setShadow(s.shadow ?? true); setWrapW(num(s.wrapW) ? s.wrapW : 0)
+        setColors(colors2); setFont(clampN(s.font, 6, 60, 12)); setLineH(clampN(s.lineH, 6, 80, 15)); setOutline(clampN(s.outline, 0, 5, 1.5)); setShadowBlur(clampN(s.shadowBlur, 0, 5, 0))
+        setShadow(s.shadow ?? true); setWrapW(clampN(s.wrapW, 0, 6000, 0))
         if (d.image) setImage(d.image, () => setView(d.view || { x: 0, y: 0, scale: 1 }))
         setStatus('Project loaded')
       } catch { setStatus('Could not read that project file') }

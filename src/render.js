@@ -129,6 +129,18 @@ function stepDown(img, scale) {
   return src
 }
 
+// Blur must never fail open: if this browser ignores ctx.filter, censored words are drawn as a solid bar instead.
+let canFilter = null
+function canBlur() {
+  if (canFilter === null) {
+    try { const g = document.createElement('canvas').getContext('2d'); g.filter = 'blur(1px)'; canFilter = g.filter === 'blur(1px)' } catch { canFilter = false }
+  }
+  return canFilter
+}
+const BLUR_K = 0.38 // blur radius as a fraction of the font size: strong enough that digits and names can't be read
+// One reusable outline layer (allocating a full-size canvas on every redraw was slow and memory hungry)
+let layerCanvas = null
+
 // st: { lines, blocks, hidden, icOnly, keepSpacing, colors, font, lineH, outW, outH, scale, designW, wrapW }
 // Layout is computed in "native" chat units (12px font, wrap at designW - margins) and drawn scaled by st.scale,
 // so the line breaks are identical whatever size the picture is.
@@ -183,6 +195,7 @@ export function draw(ctx, st, layout) {
   // Pass 1: all outlines go onto ONE flat black layer, which is then drawn once with the soft shadow.
   // (Shadowing each word separately made neighbouring shadows overlap and darken into black patches.)
   // Pass 2: every coloured fill on top, so outlines never cover letters of the row above.
+  const fb = canBlur()
   const eachWord = (fn) => {
     for (const { b, rows, font, lineH, ty } of layout) {
       rows.forEach((row, i) => {
@@ -194,15 +207,18 @@ export function draw(ctx, st, layout) {
   }
   if (outline > 0) {
     const M = ctx.getTransform()
-    const lay = document.createElement('canvas')
-    lay.width = ctx.canvas.width; lay.height = ctx.canvas.height
+    const lay = layerCanvas || (layerCanvas = document.createElement('canvas'))
+    if (lay.width !== ctx.canvas.width) lay.width = ctx.canvas.width
+    if (lay.height !== ctx.canvas.height) lay.height = ctx.canvas.height
     const l = lay.getContext('2d')
+    l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, lay.width, lay.height)
     l.setTransform(M)
     l.textBaseline = 'alphabetic'; l.lineJoin = 'round'; l.miterLimit = 2; l.strokeStyle = '#000'
     eachWord((wd, x, y, font) => {
       l.font = fontStr(font, wd.italic)
       l.lineWidth = outline * font / 12 // outline grows with the text size, so big text doesn't get a thin outline
-      l.filter = wd.blur ? `blur(${0.2 * font * s * k}px)` : 'none'
+      if (wd.blur && !fb) return // no blur support: the fill pass draws a solid bar for this word
+      l.filter = wd.blur ? `blur(${BLUR_K * font * s * k}px)` : 'none'
       l.strokeText(wd.text, x, y)
     })
     l.filter = 'none'
@@ -214,7 +230,12 @@ export function draw(ctx, st, layout) {
   }
   eachWord((wd, x, y, font) => {
     ctx.font = fontStr(font, wd.italic); ctx.fillStyle = wd.color
-    ctx.filter = wd.blur ? `blur(${0.2 * font * s * k}px)` : 'none'
+    if (wd.blur && !fb) { // fail closed: opaque bar, the text itself is not drawn at all
+      ctx.fillStyle = '#000'
+      ctx.fillRect(x, y - font * 0.85, ctx.measureText(wd.text.trimEnd()).width, font * 1.05)
+      return
+    }
+    ctx.filter = wd.blur ? `blur(${BLUR_K * font * s * k}px)` : 'none'
     ctx.fillText(wd.text, x, y)
   })
   ctx.filter = 'none'
