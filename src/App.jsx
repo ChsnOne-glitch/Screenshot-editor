@@ -338,7 +338,13 @@ export default function App() {
         // only embedded images are accepted (no remote URLs)
         if (d.image && !(typeof d.image === 'string' && d.image.startsWith('data:image/'))) throw new Error('bad image')
         const blockIds = new Set(d.blocks.map((b) => b.id))
-        const lines2 = d.lines.map((l) => (blockIds.has(l.block) ? l : { ...l, block: d.blocks[0].id }))
+        // rebuild every line from known fields only (a wrong-typed name/type can no longer crash rendering)
+        const lines2 = d.lines.map((l) => ({
+          id: l.id, text: l.text, block: blockIds.has(l.block) ? l.block : d.blocks[0].id,
+          type: TYPES.includes(l.type) ? l.type : 'other',
+          name: typeof l.name === 'string' ? l.name.slice(0, 60) : null,
+          bang: !!l.bang, override: !!l.override,
+        }))
         const colors2 = { ...DEFAULT_COLORS }
         if (s.colors && typeof s.colors === 'object') for (const k of Object.keys(DEFAULT_COLORS)) if (/^#[0-9a-fA-F]{6}$/.test(s.colors[k])) colors2[k] = s.colors[k]
         bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
@@ -407,20 +413,20 @@ export default function App() {
     const l = layoutRef.current.find((x) => x.b.id === sel); if (!l) return
     setBlocks((bs) => bs.map((b) => b.id === sel ? { ...b, bottom: false, x: Math.round(b.x + dx), y: Math.round(l.ty + dy) } : b))
   }
-  const act = useRef({}); act.current = { undo, redo, download, loadFile, nudge }
+  const act = useRef({}); act.current = { undo, redo, download, loadFile, nudge, hasSel: sel != null, hasImg: !!img }
   const tabRef = useRef(tab); tabRef.current = tab
   useEffect(() => {
     const typing = (t) => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file', 'button'].includes(t.type)))
     const onKey = (e) => {
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       if (e.key === 'Escape') { setSel(null); setShowKeys(false); return }
-      if (mod && k === 's') { e.preventDefault(); act.current.download(); return }
+      if (mod && k === 's') { e.preventDefault(); if (act.current.hasImg) act.current.download(); return }
       if (typing(e.target)) return // inside a text box the browser's own undo and arrow keys stay in charge
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) act.current.redo(); else act.current.undo(); return }
       if (mod && k === 'y') { e.preventDefault(); act.current.redo(); return }
       const step = e.shiftKey ? 10 : 1
       const dir = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
-      if (dir && !mod) { e.preventDefault(); act.current.nudge(dir[0], dir[1]) }
+      if (dir && !mod && act.current.hasSel && e.target?.tagName !== 'INPUT') { e.preventDefault(); act.current.nudge(dir[0], dir[1]) }
     }
     const onPaste = (e) => {
       const it = [...(e.clipboardData?.items || [])].find((x) => x.kind === 'file' && x.type.startsWith('image/'))
