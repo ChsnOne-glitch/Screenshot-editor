@@ -188,13 +188,19 @@ export function draw(ctx, st, layout) {
   }
   // optional solid black bar behind a block (hides the picture under the chat)
   // one black box per line, ending where that line's text ends (like the in-game chat)
-  for (const { b, rows, sx, sy, lineH } of layout) {
+  // Rounding 0: one box per line. Rounding above 0: one rounded box around the whole block.
+  for (const { b, rows, w, sx, sy, sw, sh, lineH } of layout) {
     if (!b.solid || !rows.length) continue
     ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
+    const pad = (b.solidPad ?? 3) * s, rad = Math.min((b.solidR ?? 0) * s, (sh + 2 * pad) / 2, (sw + 2 * pad) / 2)
+    if (rad > 0 && ctx.roundRect) {
+      ctx.beginPath(); ctx.roundRect(sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad, rad); ctx.fill()
+      continue
+    }
     const lh = lineH * s
     rows.forEach((row, i) => {
-      const y0 = Math.round(sy + i * lh), y1 = Math.round(sy + (i + 1) * lh)
-      ctx.fillRect(Math.floor(sx - 3 * s), y0, Math.ceil(row.w * s + 6 * s), y1 - y0)
+      const y0 = Math.round(sy + i * lh - (i === 0 ? pad : 0)), y1 = Math.round(sy + (i + 1) * lh + (i === rows.length - 1 ? pad : 0))
+      ctx.fillRect(Math.floor(sx - pad), y0, Math.ceil(row.w * s + 2 * pad), y1 - y0)
     })
   }
   ctx.textBaseline = 'alphabetic'

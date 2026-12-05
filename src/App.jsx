@@ -262,7 +262,7 @@ export default function App() {
   // a new block starts with the same size settings as box 1 (width, font, line height, margin, gradient)
   const likeFirst = (bs, id) => {
     const f = bs[0] || {}, n = newBlock(id, 6, true)
-    for (const k of ['x', 'wrapW', 'font', 'lineH', 'gradient', 'opacity', 'solid', 'solidA']) if (f[k] !== undefined) n[k] = f[k]
+    for (const k of ['x', 'wrapW', 'font', 'lineH', 'gradient', 'opacity', 'solid', 'solidA', 'solidPad', 'solidR']) if (f[k] !== undefined) n[k] = f[k]
     return n
   }
   const addBlock = () => { const id = nid(); setBlocks((bs) => [...bs, likeFirst(bs, id)]); setSel(id) }
@@ -348,7 +348,7 @@ export default function App() {
         const colors2 = { ...DEFAULT_COLORS }
         if (s.colors && typeof s.colors === 'object') for (const k of Object.keys(DEFAULT_COLORS)) if (/^#[0-9a-fA-F]{6}$/.test(s.colors[k])) colors2[k] = s.colors[k]
         bumpIds(Math.max(0, ...lines2.map((l) => l.id), ...d.blocks.map((b) => b.id)))
-        setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks.map((b) => ({ id: b.id, x: clampN(b.x, -2000, 8000, 10), y: clampN(b.y, -2000, 8000, 5), bottom: !!b.bottom, gradient: b.gradient !== false, opacity: clampN(b.opacity, 0, 1, 0.5), solid: b.solid === true, solidA: clampN(b.solidA, 0.1, 1, 1), font: clampN(b.font, 0, 60, 0), lineH: clampN(b.lineH, 0, 80, 0), wrapW: clampN(b.wrapW, 0, 6000, 0) }))); setSel(null)
+        setOutW(d.outW); setOutH(d.outH); setPreset(null); setLines(lines2); setBlocks(d.blocks.map((b) => ({ id: b.id, x: clampN(b.x, -2000, 8000, 10), y: clampN(b.y, -2000, 8000, 5), bottom: !!b.bottom, gradient: b.gradient !== false, opacity: clampN(b.opacity, 0, 1, 0.5), solid: b.solid === true, solidA: clampN(b.solidA, 0.1, 1, 1), solidPad: clampN(b.solidPad, 0, 40, 3), solidR: clampN(b.solidR, 0, 60, 0), font: clampN(b.font, 0, 60, 0), lineH: clampN(b.lineH, 0, 80, 0), wrapW: clampN(b.wrapW, 0, 6000, 0) }))); setSel(null)
         setHiddenArr(Array.isArray(d.hidden) ? d.hidden.filter((h) => typeof h === 'string') : [])
         setColors(colors2); setFont(clampN(s.font, 6, 60, 12)); setLineH(clampN(s.lineH, 6, 80, 15)); setOutline(clampN(s.outline, 0, 5, 1.5)); setShadowBlur(clampN(s.shadowBlur, 0, 5, 0)); setDefringe(clampN(s.defringe, 0, 2, 0))
         setShadow(s.shadow ?? true); setWrapW(clampN(s.wrapW, 0, 6000, 0))
@@ -672,6 +672,9 @@ export default function App() {
                   <label className="switch"><input type="checkbox" checked={b.gradient} onChange={(e) => patchBlock(b.id, { gradient: e.target.checked })} /><span>Dark gradient behind text</span></label>
                   <label className="switch"><input type="checkbox" checked={!!b.solid} onChange={(e) => patchBlock(b.id, { solid: e.target.checked })} /><span>Solid black background behind text</span></label>
                   {b.solid && <div className="row"><span className="dim">Opacity</span><input type="range" min="0.1" max="1" step="0.05" value={b.solidA ?? 1} onChange={(e) => patchBlock(b.id, { solidA: +e.target.value })} /><span className="val">{Math.round((b.solidA ?? 1) * 100)}%</span></div>}
+                  {b.solid && <div className="row"><span className="dim">Padding</span><input type="range" min="0" max="40" step="1" value={b.solidPad ?? 3} onChange={(e) => patchBlock(b.id, { solidPad: +e.target.value })} /><span className="val">{b.solidPad ?? 3}px</span></div>}
+                  {b.solid && <div className="row"><span className="dim">Rounding</span><input type="range" min="0" max="30" step="1" value={b.solidR ?? 0} onChange={(e) => patchBlock(b.id, { solidR: +e.target.value })} /><span className="val">{b.solidR ?? 0}px</span></div>}
+                  {b.solid && (b.solidR ?? 0) > 0 && <p className="hint" style={{ margin: '2px 0 6px' }}>With rounding, the background becomes one box around the whole block.</p>}
                   {b.gradient && <div className="row"><span className="dim">Strength</span><input type="range" min="0" max="1" step="0.05" value={b.opacity} onChange={(e) => patchBlock(b.id, { opacity: +e.target.value })} /><span className="val">{Math.round(b.opacity * 100)}%</span></div>}
                   <h4>Text</h4>
                   <BlockText block={b} lines={lines.filter((l) => l.block === b.id)} onCommit={setBlockText} />
