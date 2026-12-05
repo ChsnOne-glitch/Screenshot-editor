@@ -105,6 +105,28 @@ export function wrapSegments(ctx, segs, maxW, size) {
   return rows
 }
 
+// Browsers downscale big images in one harsh pass (blurry/aliased). Halve repeatedly until the source is
+// less than 2x the target size, then the final draw is sharp. Cached per image + step count.
+const stepCache = new WeakMap()
+function stepDown(img, scale) {
+  if (scale >= 0.5) return img
+  const steps = Math.floor(Math.log2(1 / scale))
+  const hit = stepCache.get(img)
+  if (hit && hit.steps === steps) return hit.src
+  let src = img, w = img.width, h = img.height
+  for (let i = 0; i < steps; i++) {
+    w = Math.max(1, Math.round(w / 2)); h = Math.max(1, Math.round(h / 2))
+    const c = document.createElement('canvas')
+    c.width = w; c.height = h
+    const x = c.getContext('2d')
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'
+    x.drawImage(src, 0, 0, w, h)
+    src = c
+  }
+  stepCache.set(img, { steps, src })
+  return src
+}
+
 // st: { lines, blocks, hidden, icOnly, keepSpacing, colors, font, lineH, outW, outH, scale, designW, wrapW }
 // Layout is computed in "native" chat units (12px font, wrap at designW - margins) and drawn scaled by st.scale,
 // so the line breaks are identical whatever size the picture is.
@@ -136,7 +158,8 @@ export function draw(ctx, st, layout) {
   if (img) {
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, view.x, view.y, img.width * view.scale, img.height * view.scale)
+    const src = stepDown(img, view.scale)
+    ctx.drawImage(src, view.x, view.y, img.width * view.scale, img.height * view.scale)
   }
   // gradients under text (picture pixels)
   for (const { b, rows, sy, sh } of layout) {

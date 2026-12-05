@@ -85,7 +85,19 @@ export default function App() {
   const layoutRef = useRef(layout); layoutRef.current = layout
   const viewRef = useRef(view); viewRef.current = view
 
-  useEffect(() => { draw(canvasRef.current.getContext('2d'), st, layout) })
+  // Preview canvas is drawn at on-screen pixel density (zoom x device ratio) so it isn't upscaled/blurry;
+  // export draws a separate canvas at exactly outW x outH.
+  const Z = fitMode ? Math.min(4, Math.max(0.1, Math.min((avail.w - 48) / outW, (avail.h - 24) / outH))) : zoom
+  const pk = Math.min(Math.max(Z * (window.devicePixelRatio || 1), 1), 4)
+  useEffect(() => {
+    const c = canvasRef.current
+    const w = Math.round(outW * pk), h = Math.round(outH * pk)
+    if (c.width !== w) c.width = w
+    if (c.height !== h) c.height = h
+    const g = c.getContext('2d')
+    g.setTransform(w / outW, 0, 0, h / outH, 0, 0)
+    draw(g, st, layout)
+  })
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify({ colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
   }, [colors, font, lineH, outline, shadow, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
@@ -253,7 +265,12 @@ export default function App() {
   }
 
   // export / project
-  const toBlob = () => new Promise((r) => canvasRef.current.toBlob(r, 'image/png'))
+  const toBlob = () => {
+    const c = document.createElement('canvas')
+    c.width = outW; c.height = outH
+    draw(c.getContext('2d'), st, layout)
+    return new Promise((r) => c.toBlob(r, 'image/png'))
+  }
   const download = async () => {
     const b = await toBlob(); const a = document.createElement('a')
     a.href = URL.createObjectURL(b); a.download = `chatlog-${outW}x${outH}.png`; a.click(); URL.revokeObjectURL(a.href)
@@ -299,7 +316,6 @@ export default function App() {
 
   const num = (set, min = 1) => (e) => set(Math.max(min, parseInt(e.target.value) || min))
   const selL = layout.find((l) => l.b.id === sel)
-  const Z = fitMode ? Math.min(4, Math.max(0.1, Math.min((avail.w - 48) / outW, (avail.h - 24) / outH))) : zoom
   const zoomBy = (f) => { setZoom(Math.min(4, Math.max(0.1, Math.round(Z * f * 100) / 100))); setFitMode(false) }
   const zoomByRef = useRef(zoomBy); zoomByRef.current = zoomBy
   return (
@@ -340,7 +356,7 @@ export default function App() {
           </div>
           <div className="canvaswrap" ref={wrapRef}>
             <div style={{ position: 'relative', width: outW * Z, height: outH * Z }}>
-              <canvas ref={canvasRef} width={outW} height={outH} style={{ width: outW * Z, height: outH * Z }}
+              <canvas ref={canvasRef} style={{ width: outW * Z, height: outH * Z }}
                 className={drag ? 'drag' : ''}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
               {selL && selL.rows.length > 0 && (
