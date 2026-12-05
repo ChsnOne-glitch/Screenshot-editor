@@ -193,8 +193,11 @@ export function draw(ctx, st, layout) {
     if (!b.solid || !rows.length) continue
     ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
     const pad = (b.solidPad ?? 3) * s, rad = Math.min((b.solidR ?? 0) * s, (sh + 2 * pad) / 2, (sw + 2 * pad) / 2)
-    if (rad > 0 && ctx.roundRect) {
-      ctx.beginPath(); ctx.roundRect(sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad, rad); ctx.fill()
+    if (rad > 0 || b.solidJoin) {
+      ctx.beginPath()
+      if (rad > 0 && ctx.roundRect) ctx.roundRect(sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad, rad)
+      else ctx.rect(sx - pad, sy - pad, sw + 2 * pad, sh + 2 * pad)
+      ctx.fill()
       continue
     }
     const lh = lineH * s
