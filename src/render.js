@@ -1,4 +1,13 @@
 // Italic is drawn as a slanted copy of the upright bold font (like the game), not the font's own milder italic
+// The game outlines text with a hard 1px black ring on every side (a 3x3 dilation), not a round stroke: stamp the text
+// at every offset of a square instead. Radius R is in picture pixels; big radii fall back to a round stroke (too many stamps).
+const ringCache = new Map()
+const ringOffsets = (n) => { // every whole-pixel offset inside a square of radius n
+  let o = ringCache.get(n); if (o) return o
+  o = []; for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) o.push([x, y])
+  ringCache.set(n, o); return o
+}
+const RING_MAX = 3 // device pixels; bigger rings use a round stroke instead (too many stamps)
 const SLANT = 0.3
 const fontStr = (size) => `bold ${size}px Arial, Verdana, sans-serif`
 const slanted = (c, wd, x, y, f) => { if (!wd.italic) { f(x, y); return } c.save(); c.translate(x, y); c.transform(1, 0, -SLANT, 1, 0, 0); f(0, 0); c.restore() }
@@ -210,7 +219,7 @@ export function draw(ctx, st, layout, chatOnly = false) { // chatOnly: no pictur
     if (!b.solid || !rows.length) continue
     ctx.fillStyle = `rgba(0,0,0,${b.solidA ?? 1})`
     // the outline and glyph edges stick out past the measured text, so 0 padding still covers all the ink
-    const ink = (outline * bf / 12 / 2 + 1) * s
+    const ink = (outline / 1.5 * bf / 12 + 1) * s
     const pad = (b.solidPad ?? 3) * s + ink, rad = Math.min((b.solidR ?? 0) * s, (sh + 2 * pad) / 2, (sw + 2 * pad) / 2)
     if (rad > 0 || b.solidJoin) {
       ctx.beginPath()
@@ -261,7 +270,11 @@ export function draw(ctx, st, layout, chatOnly = false) { // chatOnly: no pictur
       l.lineWidth = outline * font / 12 // outline grows with the text size, so big text doesn't get a thin outline
       if (wd.blur && !fb) return // no blur support: the fill pass draws a solid bar for this word
       l.filter = wd.blur ? `blur(${BLUR_K * font * s * k}px)` : 'none'
-      slanted(l, wd, x, y, (px, py) => l.strokeText(wd.text, px, py))
+      const R = outline / 1.5 * font / 12, pxU = 1 / (s * k) // outline 1.5 at the default size = the game's 1px ring; pxU = one device pixel in text units
+      const n = Math.max(1, Math.round(R / pxU)) // whole device pixels, like the game's pixel-aligned ring
+      l.fillStyle = '#000'
+      if (n <= RING_MAX) { const offs = ringOffsets(n); for (const [dx, dy] of offs) slanted(l, wd, x + dx * pxU, y + dy * pxU, (px, py) => l.fillText(wd.text, px, py)) }
+      else slanted(l, wd, x, y, (px, py) => { l.lineWidth = 2 * R; l.strokeText(wd.text, px, py) })
     })
     l.filter = 'none'
     // Defringe: cut the letters (grown by `defringe` px) out of the outline layer, so no black sits under the smoothed

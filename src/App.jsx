@@ -91,10 +91,10 @@ export default function App() {
   const [starStyle, setStarStyle] = useState(saved.starStyle || 'emote')
   const [autoFit, setAutoFit] = useState(saved.autoFit ?? true)
   const [keepSpacing, setKeepSpacing] = useState(saved.keepSpacing ?? true)
-  const [outline, setOutline] = useState(saved.ov === 3 ? clampN(saved.outline, 0, 5, 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
+  const [outline, setOutline] = useState(saved.ov === 4 ? clampN(saved.outline, 0, 5, 1.5) : 1.5) // ov = settings version; older saves had a thick outline that clogged letter holes
   const [shadow, setShadow] = useState(saved.shadow ?? true)
-  const [defringe, setDefringe] = useState(clampN(saved.defringe, 0, 2, 0))
-  const [shadowBlur, setShadowBlur] = useState(saved.ov === 3 ? clampN(saved.shadowBlur, 0, 5, 0) : 0)
+  const [defringe, setDefringe] = useState(saved.ov === 4 ? clampN(saved.defringe, 0, 2, 0) : 0)
+  const [shadowBlur, setShadowBlur] = useState(saved.ov === 4 ? clampN(saved.shadowBlur, 0, 5, 0) : 0)
   const [icOnly, setIcOnly] = useState(saved.icOnly ?? true)
   const [wrapW, setWrapW] = useState(clampN(saved.wrapW, 0, 6000, 0))
   const [wrapColor, setWrapColor] = useState('#FFD700')
@@ -135,7 +135,7 @@ export default function App() {
     draw(g, st, layout)
   })
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ ov: 3, colors, font, lineH, outline, shadow, shadowBlur, defringe, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ov: 4, colors, font, lineH, outline, shadow, shadowBlur, defringe, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix })) } catch { /* ignore */ }
   }, [colors, font, lineH, outline, shadow, shadowBlur, defringe, outW, wrapW, icOnly, zoom, keepSpacing, autoFit, outH, preset, sizes, fitMode, starStyle, guessMix])
   useEffect(() => {
     if (!status) return
