@@ -47,10 +47,10 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
   if (line.bang) segs.push({ text: '[!] ', color: colors.bang, italic: false, ri: -1 })
   const s = line.text
   const stack = [base]
-  let italic = false, flipped = false, buf = '', blur = 0, bufStart = 0 // bufStart = where this piece starts in the raw line text
+  let italic = false, flipped = false, buf = '', blur = 0, ital = 0, bufStart = 0 // bufStart = where this piece starts in the raw line text
   let code = null // colour set by an in-game code like ~r~ or !{#RRGGBB} (null = the line's own colour)
   const cur = () => (stack.length > 1 ? stack[stack.length - 1] : code || (flipped ? flip : base))
-  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic, blur: blur > 0, ri: bufStart }); buf = '' } }
+  const flush = () => { if (buf) { segs.push({ text: buf, color: cur(), italic: italic || ital > 0, ti: ital > 0, blur: blur > 0, ri: bufStart }); buf = '' } }
   const flipAt = starStyle === 'emote' && guess ? guessSplit(line) : -1
   for (let i = 0; i < s.length;) {
     if (i === flipAt) { flush(); flipped = true }
@@ -64,6 +64,8 @@ export function tokenize(line, colors, starStyle = 'emote', guess = true) {
     }
     if (rest.startsWith('!{}')) { flush(); code = null; i += 3; continue }
     if ((m = rest.match(/^!\{(#[0-9a-fA-F]{6})\}/))) { flush(); code = m[1].toUpperCase(); i += m[0].length; continue }
+    if (rest.startsWith('{i}')) { flush(); ital++; i += 3; continue }                  // {i}..{/i} = italic talk (separate from the *star* emote switch)
+    if (rest.startsWith('{/i}')) { flush(); ital = Math.max(0, ital - 1); i += 4; continue }
     if (rest.startsWith('{b}')) { flush(); blur++; i += 3; continue }                 // {b}..{/b} = blurred (censored) text
     if (rest.startsWith('{/b}')) { flush(); blur = Math.max(0, blur - 1); i += 4; continue }
     if (rest.startsWith('{s}')) { flush(); stack.push(colors.say); i += 3; continue }
