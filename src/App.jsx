@@ -404,6 +404,21 @@ export default function App() {
     a.href = URL.createObjectURL(b); a.download = `chatlog-${outW}x${outH}.png`; a.click(); URL.revokeObjectURL(a.href)
     setStatus(`Saved PNG at ${outW} × ${outH}`)
   }
+  // Just the chat on a transparent background, cropped to the text, for use in another app
+  const downloadChat = async () => {
+    const boxes = layout.filter((L) => L.rows.length).map((L) => { const m = (12 + (L.b.solid ? (L.b.solidPad ?? 3) : 0)) * L.s; return [L.sx - m, L.sy - m, L.sx + L.sw + m, L.sy + L.sh + m] })
+    if (!boxes.length) { setStatus('There is no chat to export yet'); return }
+    const x0 = Math.max(0, Math.floor(Math.min(...boxes.map((q) => q[0])))), y0 = Math.max(0, Math.floor(Math.min(...boxes.map((q) => q[1]))))
+    const x1 = Math.min(outW, Math.ceil(Math.max(...boxes.map((q) => q[2])))), y1 = Math.min(outH, Math.ceil(Math.max(...boxes.map((q) => q[3]))))
+    if (x1 <= x0 || y1 <= y0) { setStatus('The chat is outside the picture'); return }
+    const full = document.createElement('canvas'); full.width = outW; full.height = outH
+    draw(full.getContext('2d'), st, layout, true)
+    const c = document.createElement('canvas'); c.width = x1 - x0; c.height = y1 - y0
+    c.getContext('2d').drawImage(full, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0)
+    const b = await new Promise((res) => c.toBlob(res, 'image/png'))
+    const el = document.createElement('a'); el.href = URL.createObjectURL(b); el.download = 'chat-only.png'; el.click(); URL.revokeObjectURL(el.href)
+    setStatus(`Saved the chat only (${c.width} × ${c.height}, transparent)`)
+  }
   const copy = async () => {
     try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await toBlob() })]); setStatus('Copied to clipboard') }
     catch { setStatus('Copy blocked by the browser - use Download instead') }
@@ -552,6 +567,7 @@ export default function App() {
           <label className="btn ghost" title="Open a saved project file">Open<input type="file" accept=".json" hidden onChange={(e) => { loadProject(e.target.files[0]); e.target.value = '' }} /></label>
           <span className="sep" />
           <button className="btn" onClick={copy}>Copy image</button>
+          <button className="btn" onClick={downloadChat} title="Download only the chat, with a transparent background, to use in another app">Chat only PNG</button>
           <button className="btn primary" onClick={download} title="Download the PNG (Ctrl+S)">Download {outW}×{outH}</button>
           <button className="btn ghost icon-btn" onClick={() => setShowKeys((v) => !v)} title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
         </div>

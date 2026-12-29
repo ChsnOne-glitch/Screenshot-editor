@@ -181,13 +181,12 @@ export function layoutBlocks(ctx, st) {
   })
 }
 
-export function draw(ctx, st, layout) {
+export function draw(ctx, st, layout, chatOnly = false) { // chatOnly: no picture, no backdrop: just the chat on transparent
   const { outW, outH, img, view, outline, shadow } = st
   const s = st.scale
   ctx.save()
-  ctx.fillStyle = '#222'
-  ctx.fillRect(0, 0, outW, outH)
-  if (img) {
+  if (!chatOnly) { ctx.fillStyle = '#222'; ctx.fillRect(0, 0, outW, outH) }
+  if (img && !chatOnly) {
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
     const src = stepDown(img, view.scale)
@@ -195,7 +194,7 @@ export function draw(ctx, st, layout) {
   }
   // gradients under text (picture pixels)
   for (const { b, rows, sy, sh } of layout) {
-    if (!b.gradient || !rows.length) continue
+    if (chatOnly || !b.gradient || !rows.length) continue
     const y0 = sy - 6 * s, y1 = sy + sh + 6 * s
     const top = sy + sh / 2 < outH / 2
     const g = ctx.createLinearGradient(0, y0, 0, y1)
